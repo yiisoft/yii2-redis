@@ -1,7 +1,8 @@
 ---
 
 x-redis-cluster-node: &redis-cluster-node
-  image: redis
+  # The isolated test cluster uses plaintext. Redis 8.12 requires TLS on the cluster bus by default.
+  image: &redis-cluster-image redis:7-alpine
   command: ["redis-server", "--cluster-enabled", "yes", "--save", "", "--appendonly", "no"]
   tmpfs:
     - /data
@@ -139,7 +140,7 @@ services:
     <<: *redis-cluster-node
 
   redis-cluster-init:
-    image: redis
+    image: *redis-cluster-image
     healthcheck:
       test: ["CMD", "test", "-f", "/tmp/redis-cluster-ready"]
       interval: 1s
@@ -170,7 +171,7 @@ services:
         for attempt in $$(seq 1 30); do
           if ready; then
             touch /tmp/redis-cluster-ready
-            exec sleep infinity
+            exec tail -f /dev/null
           fi
           sleep 1
         done
