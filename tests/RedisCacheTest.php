@@ -189,6 +189,14 @@ final class RedisCacheTest extends AbstractCacheTestCase
         $this->resetCacheInstance();
     }
 
+    public function testFlushUsesCustomConnection(): void
+    {
+        $redis = $this->createMock(ConnectionInterface::class);
+        $redis->expects(self::once())->method('executeCommand')->with('FLUSHDB')->willReturn(true);
+
+        self::assertTrue((new Cache(['redis' => $redis]))->flush());
+    }
+
     public function testSharedDatabaseFlushUsesThePhysicalPredisPrefix(): void
     {
         $db = $this->getConnection(false);

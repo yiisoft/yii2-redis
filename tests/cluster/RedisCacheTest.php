@@ -10,7 +10,12 @@ declare(strict_types=1);
 
 namespace yiiunit\extensions\redis\cluster;
 
+use ArrayIterator;
 use PHPUnit\Framework\Attributes\Group;
+use Predis\Command\CommandInterface;
+use Predis\Connection\Cluster\RedisCluster;
+use Predis\Connection\Parameters;
+use Predis\Connection\StreamConnection;
 use yii\redis\Cache;
 use yii\redis\Connection;
 use yiiunit\extensions\redis\TestCase;
@@ -54,6 +59,24 @@ final class RedisCacheTest extends TestCase
         self::assertSame([], $this->cache->multiSet($values));
         self::assertTrue($this->cache->flush());
         self::assertSame(array_fill_keys(array_keys($values), false), $this->cache->multiGet(array_keys($values)));
+    }
+
+    public function testFlushReportsFailureFromPrimary(): void
+    {
+        $node = $this->createMock(StreamConnection::class);
+        $node->method('getParameters')->willReturn(new Parameters());
+        $node->expects(self::once())->method('executeCommand')->willReturnCallback(
+            static function (CommandInterface $command): bool {
+                self::assertSame('FLUSHDB', $command->getId());
+
+                return false;
+            },
+        );
+        $cluster = $this->createStub(RedisCluster::class);
+        $cluster->method('getIterator')->willReturn(new ArrayIterator([$node]));
+        $cache = new Cache(['redis' => new Connection(['parameters' => $cluster])]);
+
+        self::assertFalse($cache->flush());
     }
 
     public function testSharedFlushDeletesPhysicalKeysAcrossSlots(): void

@@ -369,7 +369,7 @@ class Cache extends \yii\caching\Cache
     {
         $redis = $this->getRedis();
         if (!$redis instanceof Connection) {
-            return $this->flushConnection($redis, $this->keyPrefix);
+            return $this->flushConnection($redis, (string) $this->keyPrefix);
         }
 
         $client = $redis->getClient();

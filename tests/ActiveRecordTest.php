@@ -32,10 +32,21 @@ final class ActiveRecordTest extends TestCase
 {
     use ActiveRecordTestTrait;
 
-    public function testPrefixedKeysAreUsedForBothQueryPaths(): void
+    /** @return iterable<string, array{int}> */
+    public static function redisProtocols(): iterable
+    {
+        yield 'RESP2' => [2];
+        yield 'RESP3' => [3];
+    }
+
+    #[DataProvider('redisProtocols')]
+    public function testPrefixedKeysAreUsedForBothQueryPaths(int $protocol): void
     {
         $db = $this->getConnection(false);
-        $db->options = ['prefix' => 'yii:test:record:'];
+        $db->options = [
+            'prefix' => 'yii:test:record:',
+            'parameters' => ['protocol' => $protocol],
+        ];
         $previous = ActiveRecord::$db;
         ActiveRecord::$db = $db;
 
