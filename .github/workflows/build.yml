@@ -54,6 +54,10 @@ jobs:
         run: |
           make test v="$PHP_VERSION"
 
+      - name: Show Compose logs on failure
+        if: ${{ failure() }}
+        run: docker compose logs --no-color
+
       - name: Upload coverage to Codecov.
         if: ${{ !cancelled() }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

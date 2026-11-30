@@ -18,7 +18,7 @@ services:
   php:
     depends_on:
       redis-cluster-init:
-        condition: service_completed_successfully
+        condition: service_healthy
     image: "yiisoftware/yii2-php:${PHP_VERSION:-8.3}-apache"
     networks:
       - yii2-redis
@@ -140,6 +140,11 @@ services:
 
   redis-cluster-init:
     image: redis
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/redis-cluster-ready"]
+      interval: 1s
+      timeout: 1s
+      retries: 100
     depends_on:
       redis-cluster-1:
         condition: service_healthy
@@ -153,19 +158,26 @@ services:
       - sh
       - -ec
       - |
+        rm -f /tmp/redis-cluster-ready
         ready() {
           for node in redis-cluster-1 redis-cluster-2 redis-cluster-3; do
             redis-cli -h "$$node" CLUSTER INFO | grep -q '^cluster_state:ok' || return 1
           done
         }
         if redis-cli -h redis-cluster-1 CLUSTER INFO | grep -q '^cluster_slots_assigned:0'; then
-          redis-cli --cluster create redis-cluster-1:6379 redis-cluster-2:6379 redis-cluster-3:6379 --cluster-yes
+          timeout 60s redis-cli --cluster create redis-cluster-1:6379 redis-cluster-2:6379 redis-cluster-3:6379 --cluster-yes
         fi
         for attempt in $$(seq 1 30); do
           if ready; then
-            exit 0
+            touch /tmp/redis-cluster-ready
+            exec sleep infinity
           fi
           sleep 1
+        done
+        echo 'Redis Cluster did not reach cluster_state:ok on all nodes' >&2
+        for node in redis-cluster-1 redis-cluster-2 redis-cluster-3; do
+          echo "$$node" >&2
+          redis-cli -h "$$node" CLUSTER INFO >&2
         done
         exit 1
 
