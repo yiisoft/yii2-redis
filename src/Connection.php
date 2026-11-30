@@ -34,7 +34,7 @@ use yii\helpers\Inflector;
  * @see https://github.com/predis/predis
  * ```php
  * // redis-sentinel
- * 'redis' = [
+ * 'redis' => [
  *      'class' => Connection::class,
  *      'parameters' => [
  *          'tcp://127.0.0.1:26379?timeout=0.100',
@@ -53,7 +53,7 @@ use yii\helpers\Inflector;
  *              'read_write_timeout' => 0.1, // timeout of read / write operations
  *           ],
  *      ],
- * ];
+ * ],
  * ```
  *
  * @property-read string $connectionString

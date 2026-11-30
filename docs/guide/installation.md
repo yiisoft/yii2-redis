@@ -4,7 +4,7 @@ Installation
 ## Requirements
 
 This extension requires PHP 8.3 or later and installs Predis through Composer.
-Redis version 2.6.12 or later is required for all components to work properly.
+Redis version 3.0 or later is required for all components to work properly.
 
 ## Composer
 
@@ -24,7 +24,12 @@ Alternatively, you may directly add this package to the `require` section of you
 
 ## Configuration
 
-The most basic usage involves defining a [[yii\redis\Connection|Connection]] component in your application configuration:
+Define a [[yii\redis\Connection|Connection]] application component. It uses Predis for all connections.
+Configure the servers in `parameters` and the client in `options`.
+
+### Standalone
+
+For a single Redis or Valkey server, pass a connection URI:
 
 ```php
 return [
@@ -32,13 +37,99 @@ return [
     'components' => [
         'redis' => [
             'class' => yii\redis\Connection::class,
-            'hostname' => 'localhost',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => 'tcp://localhost:6379',
         ],
     ]
 ];
 ```
+
+For TLS, set `scheme` to `tls` in `parameters` and pass TLS stream options in
+`parameters['ssl']`. For Unix sockets, set `scheme` to `unix` and provide the socket `path`.
+
+### Connection options
+
+Set defaults such as authentication, timeouts, and retry policy in `options['parameters']`.
+
+```php
+return [
+    //....
+    'components' => [
+        'redis' => [
+            'class' => 'yii\redis\Connection',
+            'parameters' => 'tcp://localhost:6379',
+            'options' => [
+                'parameters' => [
+                    'password' => 'secret', // Or NULL
+                    'database' => 0,
+                    'persistent' => true,
+                    'async_connect' => true,
+                    'read_write_timeout' => 0.1,
+                    'retry' => new \Predis\Retry\Retry(new \Predis\Retry\Strategy\ExponentialBackoff(1000, 10000), 3), // Base and cap configuration in microseconds and number of retries
+                ],
+            ],
+        ],
+    ]
+];
+```
+
+### Redis Sentinel
+
+List the Sentinel endpoints in `parameters` and set `options['service']` to the monitored primary name.
+
+```php
+return [
+    //....
+    'components' => [
+        'redis' => [
+            'class' => 'yii\redis\Connection',
+            'parameters' => [
+                'tcp://redis-node-1:26379',
+                'tcp://redis-node-2:26379',
+                'tcp://redis-node-3:26379',
+            ],
+            'options' => [
+                'replication' => 'sentinel',
+                'service' => 'mymaster',
+                'parameters' => [
+                    'password' => 'secret', // Or NULL
+                    'database' => 0,
+                    'persistent' => true,
+                    'async_connect' => true,
+                    'read_write_timeout' => 0.1,
+                    'retry' => new \Predis\Retry\Retry(new \Predis\Retry\Strategy\ExponentialBackoff(1000, 10000), 3), // Base and cap configuration in microseconds and number of retries
+                ],
+            ],
+        ],
+    ]
+];
+```
+
+### Redis Cluster
+
+Pass the seed nodes in `parameters` and set `options['cluster']` to `redis`. Predis handles slot routing and redirects.
+Commands and Lua scripts that operate on multiple keys must follow the cluster hash slot rules.
+
+```php
+return [
+    'components' => [
+        'redis' => [
+            'class' => 'yii\redis\Connection',
+            'parameters' => [
+                'tcp://redis-node-1:6379',
+                'tcp://redis-node-2:6379',
+                'tcp://redis-node-3:6379',
+            ],
+            'options' => [
+                'cluster' => 'redis',
+            ],
+        ],
+    ],
+];
+```
+
+See the [Predis documentation](https://github.com/predis/predis) for more connection options.
+
+## Using the connection
 
 You can then [interact with the redis store](usage-commands.md) via that `redis` application component:
 
@@ -52,12 +143,4 @@ See [[yii\redis\Connection]] for a full list of available methods.
 The included [cache](topics-cache.md), [mutex](topics-mutex.md), and [session](topics-session.md) drivers require
 additional configuration, and rely on the existence of this `redis` connection component, by default.
 
-
-The `Connection` class delegates TCP, TLS, Unix socket connections, and retries to Predis.
-Set `retries` and `retryInterval` (in microseconds) before opening a connection. Use
-`contextOptions['ssl']` for TLS settings and `getClient()` for direct access to the Predis client.
-For Sentinel or Redis Cluster, see [Predis configuration](predis.md).
-
-For integrations that used the native socket through `getSocket()`, use the Predis
-client and its connection API. For custom stream setup, configure a Predis connection
-factory.
+Use `getClient()` to access the Predis client directly.

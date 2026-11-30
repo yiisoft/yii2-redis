@@ -10,7 +10,6 @@ Getting Started
 ---------------
 
 * [Installation](installation.md)
-* [Predis support](predis.md)
 
 Usage
 ----- 

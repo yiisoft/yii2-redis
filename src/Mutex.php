@@ -31,9 +31,11 @@ use yii\mutex\RetryAcquireTrait;
  *         'mutex' => [
  *             'class' => 'yii\redis\Mutex',
  *             'redis' => [
- *                 'hostname' => 'localhost',
- *                 'port' => 6379,
- *                 'database' => 0,
+ *                 'parameters' => [
+ *                     'host' => 'localhost',
+ *                     'port' => 6379,
+ *                     'database' => 0,
+ *                 ],
  *             ]
  *         ],
  *     ],

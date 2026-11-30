@@ -21,7 +21,7 @@ use yii\di\Instance;
  *
  * It needs to be configured with a redis [[Connection]]. By default it will use the `redis` application component.
  *
- * > Note: It is recommended to use separate [[Connection::$database|database]] for cache and do not share it with
+ * > Note: It is recommended to use separate database for cache and do not share it with
  * > other components. If you need to share database, you should set [[$shareDatabase]] to `true` and make sure that
  * > [[$keyPrefix]] has unique value which will allow to distinguish between cache keys and other data in database.
  *
@@ -38,9 +38,11 @@ use yii\di\Instance;
  *         'cache' => [
  *             'class' => 'yii\redis\Cache',
  *             'redis' => [
- *                 'hostname' => 'localhost',
- *                 'port' => 6379,
- *                 'database' => 0,
+ *                 'parameters' => [
+ *                     'host' => 'localhost',
+ *                     'port' => 6379,
+ *                     'database' => 0,
+ *                 ],
  *             ]
  *         ],
  *     ],
@@ -72,10 +74,10 @@ use yii\di\Instance;
  *             'enableReplicas' => true,
  *             'replicas' => [
  *                 // config for replica redis connections, (default class will be yii\redis\Connection if not provided)
- *                 // you can optionally put in master as hostname as well, as all GET operation will use replicas
+ *                 // include the primary connection if it should also serve reads
  *                 'redis',//id of Redis [[Connection]] Component
- *                 ['hostname' => 'redis-slave-002.xyz.0001.apse1.cache.amazonaws.com'],
- *                 ['hostname' => 'redis-slave-003.xyz.0001.apse1.cache.amazonaws.com'],
+ *                 ['parameters' => 'tcp://redis-slave-002.xyz.0001.apse1.cache.amazonaws.com:6379'],
+ *                 ['parameters' => 'tcp://redis-slave-003.xyz.0001.apse1.cache.amazonaws.com:6379'],
  *             ],
  *         ],
  *     ],
@@ -120,15 +122,15 @@ class Cache extends \yii\caching\Cache
     /**
      * @var list<ConnectionInterface|Instance|string|array<string, mixed>> the Redis [[Connection]] configurations for redis replicas.
      * Each entry is a class configuration, which will be used to instantiate a replica connection.
-     * The default class is [[Connection|yii\redis\Connection]]. You should at least provide a hostname.
+     * The default class is [[Connection|yii\redis\Connection]]. Set `parameters` for each replica connection.
      *
      * Configuration example:
      *
      * ```php
      * 'replicas' => [
      *     'redis',
-     *     ['hostname' => 'redis-slave-002.xyz.0001.apse1.cache.amazonaws.com'],
-     *     ['hostname' => 'redis-slave-003.xyz.0001.apse1.cache.amazonaws.com'],
+     *     ['parameters' => 'tcp://redis-slave-002.xyz.0001.apse1.cache.amazonaws.com:6379'],
+     *     ['parameters' => 'tcp://redis-slave-003.xyz.0001.apse1.cache.amazonaws.com:6379'],
      * ],
      * ```
      *
@@ -144,7 +146,7 @@ class Cache extends \yii\caching\Cache
      */
     public ?bool $forceClusterMode = false;
     /**
-     * @var bool whether redis [[Connection::$database|database]] is shared and can contain other data than cache.
+     * @var bool whether redis database is shared and can contain other data than cache.
      * Setting this to `true` will change [[flush()]] behavior - instead of using [`FLUSHDB`](https://redis.io/commands/flushdb)
      * command, component will iterate through all keys in database and remove only these with matching [[$keyPrefix]].
      * Note that this will no longer be an atomic operation and it is much less efficient than `FLUSHDB` command. It is

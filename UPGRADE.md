@@ -18,11 +18,14 @@ Upgrade from 3.0.0
 * The extension requires PHP 8.3 or later. Check method signatures and property types in
   subclasses when upgrading, including model overrides such as `attributes(): array`
   and `find(): ActiveQuery`.
-* Replace `yii\redis\Predis\PredisConnection` with `yii\redis\Connection` in configuration and imports.
-  Keep the existing `parameters` and `options`. The same class accepts the traditional Yii settings. Use
-  `getClient()` for direct access to Predis. For Redis Cluster, configure the seed
-  nodes and the native cluster strategy as described in the [Predis guide](docs/guide/predis.md).
-* TLS stream options can be supplied through `contextOptions['ssl']`. For additional
+* All Redis connections use Predis. Replace `yii\redis\Predis\PredisConnection` with
+  `yii\redis\Connection` in configuration and imports. Keep the existing `parameters` and `options`.
+  Use `getClient()` for direct access to Predis and see the [connection configuration guide](docs/guide/installation.md#configuration)
+  for Redis Cluster and Redis Sentinel.
+* When migrating from the traditional Yii connection settings to `parameters`, check code that
+  compares command replies by type. For example, `INCR` returns a PHP integer with `parameters` and
+  a string with the traditional settings.
+* TLS stream options can be supplied through `parameters['ssl']`. For additional
   stream configuration, configure a Predis connection factory.
 
 Upgrade from 2.1.0

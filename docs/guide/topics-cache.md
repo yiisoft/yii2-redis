@@ -5,9 +5,11 @@ To use Redis for your application’s cache, you must configure the `cache` comp
 
 ```php
 return [
-    // ...
     'components' => [
-        // ...base `redis` component definition...
+        'redis' => [
+            'class' => yii\redis\Connection::class,
+            'parameters' => 'tcp://localhost:6379',
+        ],
         'cache' => [
             'class' => yii\redis\Cache::class,
         ],
@@ -17,7 +19,7 @@ return [
 
 By default, `yii\redis\Cache` uses the globally-configured `redis` connection component.
 
-If you plan on using Redis for more than one component, configure your connection directly on the `cache` component:
+To give the cache a dedicated connection, configure it directly on the `cache` component.
 
 ```php
 return [
@@ -28,9 +30,11 @@ return [
             'class' => yii\redis\Cache::class,
             'redis' => [
                 'class' => yii\redis\Connection::class,
-                'hostname' => 'localhost',
-                'port' => 6379,
-                'database' => 0,
+                'parameters' => [
+                    'host' => 'localhost',
+                    'port' => 6379,
+                    'database' => 0,
+                ],
             ],
         ],
     ]

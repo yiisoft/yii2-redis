@@ -3,7 +3,7 @@
 
 ## 需求
 
-redis 2.6.12 版本是所有部件正常工作所必需的。
+redis 3.0 版本是所有部件正常工作所必需的。
 
 ## 获取 Composer 安装包
 
@@ -33,9 +33,11 @@ return [
     'components' => [
         'redis' => [
             'class' => 'yii\redis\Connection',
-            'hostname' => 'localhost',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => [
+                'host' => 'localhost',
+                'port' => 6379,
+                'database' => 0,
+            ],
         ],
     ]
 ];
