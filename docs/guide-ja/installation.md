@@ -3,7 +3,7 @@
 
 ## 必要条件
 
-全てのコンポーネントが正しく動作するためには、最低限、redis バージョン 2.6.12 が必要です。
+全てのコンポーネントが正しく動作するためには、最低限、redis バージョン 3.0 が必要です。
 
 ## Composer パッケージを取得する
 
@@ -33,9 +33,11 @@ return [
     'components' => [
         'redis' => [
             'class' => 'yii\redis\Connection',
-            'hostname' => 'localhost',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => [
+                'host' => 'localhost',
+                'port' => 6379,
+                'database' => 0,
+            ],
         ],
     ]
 ];

@@ -15,9 +15,9 @@ The following is an example model called `Customer`:
 class Customer extends \yii\redis\ActiveRecord
 {
     /**
-     * @return array the list of attributes for this record
+     * @return list<string> the list of attributes for this record
      */
-    public function attributes()
+    public function attributes(): array
     {
         return ['id', 'name', 'address', 'registration_date'];
     }
@@ -30,7 +30,7 @@ class Customer extends \yii\redis\ActiveRecord
         return $this->hasMany(Order::className(), ['customer_id' => 'id']);
     }
 
-    public static function find()
+    public static function find(): CustomerQuery
     {
         return new CustomerQuery(get_called_class());
     }
@@ -51,6 +51,8 @@ class CustomerQuery extends \yii\redis\ActiveQuery
 The general usage of redis ActiveRecord is very similar to the database ActiveRecord as described in the
 [guide](https://www.yiiframework.com/doc/guide/2.0/en/db-active-record).
 It supports the same interface and features except the following limitations:
+
+- ActiveRecord requires a single Redis primary, optionally discovered through Sentinel.
 
 - As redis does not support SQL the query API is limited to the following methods:
   `where()`, `limit()`, `offset()`, `orderBy()` and `indexBy()`.

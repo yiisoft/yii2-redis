@@ -6,10 +6,12 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yii\redis;
 
 use yii\base\BaseObject;
-use yii\base\InvalidParamException;
+use yii\base\InvalidArgumentException;
 use yii\base\NotSupportedException;
 use yii\db\Exception;
 use yii\db\Expression;
@@ -27,16 +29,9 @@ class LuaScriptBuilder extends BaseObject
      * @param ActiveQuery $query the query used to build the script
      * @return string
      */
-    public function buildAll($query)
+    public function buildAll(ActiveQuery $query): string
     {
-        /**
-         * @var ActiveRecord $modelClass
-         * @phpstan-var ActiveRecord $modelClass
-         */
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=n+1 pks[n]=redis.call('HGETALL',$key .. pk)", 'pks');
+        return $this->build($query, "n=n+1 pks[n]=redis.call('HGETALL',key .. ':a:' .. pk)", 'pks');
     }
 
     /**
@@ -44,16 +39,9 @@ class LuaScriptBuilder extends BaseObject
      * @param ActiveQuery $query the query used to build the script
      * @return string
      */
-    public function buildOne($query)
+    public function buildOne(ActiveQuery $query): string
     {
-        /**
-         * @var ActiveRecord $modelClass
-         * @phpstan-var ActiveRecord $modelClass
-         */
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "do return redis.call('HGETALL',$key .. pk) end", 'pks');
+        return $this->build($query, "do return redis.call('HGETALL',key .. ':a:' .. pk) end", 'pks');
     }
 
     /**
@@ -62,17 +50,10 @@ class LuaScriptBuilder extends BaseObject
      * @param string $column name of the column
      * @return string
      */
-    public function buildColumn($query, $column)
+    public function buildColumn(ActiveQuery $query, string $column): string
     {
         // TODO add support for indexBy
-        /**
-         * @var ActiveRecord $modelClass
-         * @phpstan-var ActiveRecord $modelClass
-         */
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=n+1 pks[n]=redis.call('HGET',$key .. pk," . $this->quoteValue($column) . ')', 'pks');
+        return $this->build($query, "n=n+1 pks[n]=redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ')', 'pks');
     }
 
     /**
@@ -80,7 +61,7 @@ class LuaScriptBuilder extends BaseObject
      * @param ActiveQuery $query the query used to build the script
      * @return string
      */
-    public function buildCount($query)
+    public function buildCount(ActiveQuery $query): string
     {
         return $this->build($query, 'n=n+1', 'n');
     }
@@ -91,16 +72,9 @@ class LuaScriptBuilder extends BaseObject
      * @param string $column name of the column
      * @return string
      */
-    public function buildSum($query, $column)
+    public function buildSum(ActiveQuery $query, string $column): string
     {
-        /**
-         * @var ActiveRecord $modelClass
-         * @phpstan-var ActiveRecord $modelClass
-         */
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=n+redis.call('HGET',$key .. pk," . $this->quoteValue($column) . ')', 'n');
+        return $this->build($query, "n=n+redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ')', 'n');
     }
 
     /**
@@ -109,16 +83,9 @@ class LuaScriptBuilder extends BaseObject
      * @param string $column name of the column
      * @return string
      */
-    public function buildAverage($query, $column)
+    public function buildAverage(ActiveQuery $query, string $column): string
     {
-        /**
-         * @var ActiveRecord $modelClass
-         * @phpstan-var ActiveRecord $modelClass
-         */
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=n+1 if v==nil then v=0 end v=v+redis.call('HGET',$key .. pk," . $this->quoteValue($column) . ')', 'v/n');
+        return $this->build($query, "n=n+1 if v==nil then v=0 end v=v+redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ')', 'v/n');
     }
 
     /**
@@ -127,16 +94,9 @@ class LuaScriptBuilder extends BaseObject
      * @param string $column name of the column
      * @return string
      */
-    public function buildMin($query, $column)
+    public function buildMin(ActiveQuery $query, string $column): string
     {
-        /**
-         * @var ActiveRecord $modelClass
-         * @phpstan-var ActiveRecord $modelClass
-         */
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=redis.call('HGET',$key .. pk," . $this->quoteValue($column) . ') if v==nil or n<v then v=n end', 'v');
+        return $this->build($query, "n=redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ') if v==nil or n<v then v=n end', 'v');
     }
 
     /**
@@ -145,16 +105,9 @@ class LuaScriptBuilder extends BaseObject
      * @param string $column name of the column
      * @return string
      */
-    public function buildMax($query, $column)
+    public function buildMax(ActiveQuery $query, string $column): string
     {
-        /**
-         * @var ActiveRecord $modelClass
-         * @phpstan-var ActiveRecord $modelClass
-         */
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=redis.call('HGET',$key .. pk," . $this->quoteValue($column) . ') if v==nil or n>v then v=n end', 'v');
+        return $this->build($query, "n=redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ') if v==nil or n>v then v=n end', 'v');
     }
 
     /**
@@ -164,7 +117,7 @@ class LuaScriptBuilder extends BaseObject
      * @throws NotSupportedException when query contains unsupported order by condition
      * @return string
      */
-    private function build($query, $buildResult, $return)
+    private function build(ActiveQuery $query, string $buildResult, string $return): string
     {
         $columns = [];
         if ($query->where !== null) {
@@ -173,15 +126,10 @@ class LuaScriptBuilder extends BaseObject
             $condition = 'true';
         }
 
-        $start = ($query->offset === null || $query->offset < 0) ? 0 : $query->offset;
-        $limitCondition = 'i>' . $start . (($query->limit === null || $query->limit < 0) ? '' : ' and i<=' . ($start + $query->limit));
-
-        /**
-         * @var ActiveRecord $modelClass
-         * @phpstan-var ActiveRecord $modelClass
-         */
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix());
+        $start = $query->getOffsetValue();
+        $limit = $query->getLimitValue();
+        $limitCondition = 'i>' . $start . ($limit === null ? '' : ' and i<=' . ($start + $limit));
+        $key = 'KEYS[1]';
         $loadColumnValues = '';
         foreach ($columns as $column => $alias) {
             $loadColumnValues .= "local $alias=redis.call('HGET',$key .. ':a:' .. pk, " . $this->quoteValue($column) . ")\n";
@@ -191,7 +139,7 @@ class LuaScriptBuilder extends BaseObject
 local allpks=redis.call('LRANGE',$key,0,-1)
 EOF;
         if (!empty($query->orderBy)) {
-            if (!is_array($query->orderBy) || count($query->orderBy) > 1) {
+            if (count($query->orderBy) > 1) {
                 throw new NotSupportedException(
                     'orderBy by multiple columns is not currently supported by redis ActiveRecord.'
                 );
@@ -242,12 +190,12 @@ EOF;
      * `NaN`, switches that fallback to alphabetical order. Equal scores are ordered by
      * the key, matching `SORT`.
      *
-     * @param string $key quoted key prefix literal
+     * @param string $key Lua expression for the key of the primary-key list
      * @param string $orderColumn attribute used for sorting
      * @param string $orderType `ASC` or `DESC`
      * @return string
      */
-    private function buildOrderedPkLookup($key, $orderColumn, $orderType)
+    private function buildOrderedPkLookup(string $key, string $orderColumn, string $orderType): string
     {
         $orderColumn = $this->quoteValue($orderColumn);
 
@@ -317,16 +265,16 @@ EOF;
 
     /**
      * Adds a column to the list of columns to retrieve and creates an alias
-     * @param string $column the column name to add
-     * @param array $columns list of columns given by reference
+     * @param string|int $column the column name to add
+     * @param array<array-key, string> $columns list of columns given by reference
      * @return string the alias generated for the column name
      */
-    private function addColumn($column, &$columns)
+    private function addColumn(string|int $column, array &$columns): string
     {
         if (isset($columns[$column])) {
             return $columns[$column];
         }
-        $name = 'c' . preg_replace('/[^a-z]+/i', '', $column) . count($columns);
+        $name = 'c' . preg_replace('/[^a-z]+/i', '', (string) $column) . count($columns);
 
         return $columns[$column] = $name;
     }
@@ -334,28 +282,28 @@ EOF;
     /**
      * Quotes a string value for use in a query.
      * Note that if the parameter is not a string or int, it will be returned without change.
-     * @param string $str string to be quoted
-     * @return string the properly quoted string
+     * @param mixed $str value to be quoted
+     * @return mixed the properly quoted value
      */
-    private function quoteValue($str)
+    private function quoteValue(mixed $str): mixed
     {
         if (!is_string($str) && !is_int($str)) {
             return $str;
         }
 
-        return "'" . addcslashes($str, "\000\n\r\\\032\047") . "'";
+        return "'" . addcslashes((string) $str, "\000\n\r\\\032\047") . "'";
     }
 
     /**
      * Parses the condition specification and generates the corresponding Lua expression.
-     * @param string|array $condition the condition specification. Please refer to [[ActiveQuery::where()]]
+     * @param mixed $condition the condition specification. Please refer to [[ActiveQuery::where()]]
      * on how to specify a condition.
-     * @param array $columns the list of columns and aliases to be used
+     * @param array<array-key, string> $columns the list of columns and aliases to be used
      * @return string the generated SQL expression
      * @throws \yii\db\Exception if the condition is in bad format
      * @throws \yii\base\NotSupportedException if the condition is not an array
      */
-    public function buildCondition($condition, &$columns)
+    public function buildCondition(mixed $condition, array &$columns): string
     {
         static $builders = [
             'not' => 'buildNotCondition',
@@ -394,7 +342,11 @@ EOF;
         return $this->buildHashCondition($condition, $columns);
     }
 
-    private function buildHashCondition($condition, &$columns)
+    /**
+     * @param array<mixed> $condition
+     * @param array<array-key, string> $columns
+     */
+    private function buildHashCondition(array $condition, array &$columns): string
     {
         $parts = [];
         foreach ($condition as $column => $value) {
@@ -420,10 +372,14 @@ EOF;
         return count($parts) === 1 ? $parts[0] : '(' . implode(') and (', $parts) . ')';
     }
 
-    private function buildNotCondition($operator, $operands, &$params)
+    /**
+     * @param array<mixed> $operands
+     * @param array<array-key, string> $params
+     */
+    private function buildNotCondition(string $operator, array $operands, array &$params): string
     {
-        if (count($operands) != 1) {
-            throw new InvalidParamException("Operator '$operator' requires exactly one operand.");
+        if (count($operands) !== 1) {
+            throw new InvalidArgumentException("Operator '$operator' requires exactly one operand.");
         }
 
         $operand = reset($operands);
@@ -434,7 +390,11 @@ EOF;
         return "$operator ($operand)";
     }
 
-    private function buildAndCondition($operator, $operands, &$columns)
+    /**
+     * @param array<mixed> $operands
+     * @param array<array-key, string> $columns
+     */
+    private function buildAndCondition(string $operator, array $operands, array &$columns): string
     {
         $parts = [];
         foreach ($operands as $operand) {
@@ -452,13 +412,17 @@ EOF;
         return '';
     }
 
-    private function buildBetweenCondition($operator, $operands, &$columns)
+    /**
+     * @param array<mixed> $operands
+     * @param array<array-key, string> $columns
+     */
+    private function buildBetweenCondition(string $operator, array $operands, array &$columns): string
     {
         if (!isset($operands[0], $operands[1], $operands[2])) {
             throw new Exception("Operator '$operator' requires three operands.");
         }
 
-        list($column, $value1, $value2) = $operands;
+        [$column, $value1, $value2] = $operands;
 
         $value1 = $this->quoteValue($value1);
         $value2 = $this->quoteValue($value2);
@@ -468,13 +432,17 @@ EOF;
         return $operator === 'not between' ? "not ($condition)" : $condition;
     }
 
-    private function buildInCondition($operator, $operands, &$columns)
+    /**
+     * @param array<mixed> $operands
+     * @param array<array-key, string> $columns
+     */
+    private function buildInCondition(string $operator, array $operands, array &$columns): string
     {
         if (!isset($operands[0], $operands[1])) {
             throw new Exception("Operator '$operator' requires two operands.");
         }
 
-        list($column, $values) = $operands;
+        [$column, $values] = $operands;
 
         $values = (array) $values;
 
@@ -493,7 +461,7 @@ EOF;
         $parts = [];
         foreach ($values as $value) {
             if (is_array($value)) {
-                $value = isset($value[$column]) ? $value[$column] : null;
+                $value = $value[$column] ?? null;
             }
             if ($value === null) {
                 $parts[] = "redis.call('HEXISTS',key .. ':a:' .. pk, " . $this->quoteValue($column) . ')==0';
@@ -509,7 +477,12 @@ EOF;
         return "$operator(" . implode(' or ', $parts) . ')';
     }
 
-    protected function buildCompositeInCondition($operator, $inColumns, $values, &$columns)
+    /**
+     * @param array<array-key, string> $inColumns
+     * @param array<mixed> $values
+     * @param array<array-key, string> $columns
+     */
+    protected function buildCompositeInCondition(string $operator, array $inColumns, array $values, array &$columns): string
     {
         $vss = [];
         foreach ($values as $value) {
@@ -529,7 +502,11 @@ EOF;
         return "$operator(" . implode(' or ', $vss) . ')';
     }
 
-    protected function buildCompareCondition($operator, $operands, &$columns)
+    /**
+     * @param array<mixed> $operands
+     * @param array<array-key, string> $columns
+     */
+    protected function buildCompareCondition(string $operator, array $operands, array &$columns): string
     {
         if (!isset($operands[0], $operands[1])) {
             throw new Exception("Operator '$operator' requires two operands.");
@@ -545,8 +522,12 @@ EOF;
         return "$column $operator $value";
     }
 
-    private function buildLikeCondition($operator, $operands, &$columns)
+    /**
+     * @param array<mixed> $operands
+     * @param array<array-key, string> $columns
+     */
+    private function buildLikeCondition(string $operator, array $operands, array &$columns): never
     {
-        throw new NotSupportedException('LIKE conditions are not suppoerted by redis ActiveRecord.');
+        throw new NotSupportedException('LIKE conditions are not supported by redis ActiveRecord.');
     }
 }

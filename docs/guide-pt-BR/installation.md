@@ -3,7 +3,7 @@ Instalação
 
 ## Requisitos
 
-A versão mínima do Redis necessária para todos os componentes funcionarem corretamente é 2.6.12
+A versão mínima do Redis necessária para todos os componentes funcionarem corretamente é 3.0
 
 ## Instalando através do composer
 
@@ -33,9 +33,11 @@ return [
     'components' => [
         'redis' => [
             'class' => 'yii\redis\Connection',
-            'hostname' => 'localhost',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => [
+                'host' => 'localhost',
+                'port' => 6379,
+                'database' => 0,
+            ],
         ],
     ]
 ];

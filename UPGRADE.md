@@ -12,6 +12,40 @@ if you want to upgrade from version A to version C and there is
 version B between A and C, you need to follow the instructions
 for both A and B.
 
+Upgrade from 3.0.0
+-----------------------------------------
+
+* The extension requires PHP 8.3 or later. Check method signatures and property types in
+  subclasses when upgrading, including model overrides such as `attributes(): array`
+  and `find(): ActiveQuery`.
+* All Redis connections use Predis. Replace `yii\redis\Predis\PredisConnection` with
+  `yii\redis\Connection` in configuration and imports. Keep the existing `parameters` and `options`.
+  Use `getClient()` for direct access to Predis and see the [connection configuration guide](docs/guide/installation.md#configuration)
+  for Redis Cluster and Redis Sentinel.
+* Move standalone connection settings into `parameters`. Use `host` for `hostname`, and
+  move `port`, `username`, `password` and `database` directly. For `unixSocket`, use
+  `scheme => 'unix'` and `path`. For `useSSL`, use `scheme => 'tls'` and move TLS options
+  from `contextOptions['ssl']` to `parameters['ssl']`. Custom stream settings require a
+  Predis connection factory. Replace `socketClientFlags` with `async_connect` and `persistent`,
+  `connectionTimeout` with `timeout`, and `dataTimeout` with `read_write_timeout`.
+  Replace `retries` and `retryInterval` with a Predis `Retry` in `parameters['retry']` or
+  `options['parameters']['retry']`.
+* Remove uses of `connectionString`, `driverName`, and `redisCommands`. Read node metadata
+  via `getClient()->getConnection()` and register custom commands through Predis or invoke them
+  explicitly through `executeCommand()`.
+* Redis integer replies are PHP integers. `executeCommand()` throws Yii's `SocketException` for
+  connection failures and `yii\db\Exception` for Redis error replies, including when
+  the underlying Predis client is configured with `exceptions => false`.
+* `open()` establishes a connection before emitting `EVENT_AFTER_OPEN`.
+* Remove `enableReplicas`, `replicas`, and `forceClusterMode` from Cache configuration. Move
+  the primary and replica endpoints to a Predis connection, and point `Cache::$redis` to it.
+  Configure `options['replication']` as `predis` for static endpoints or use Sentinel.
+  Cache detects clusters from the Predis connection topology.
+* For registered commands, responses follow the Predis command parsers. For example,
+  `HGETALL` returns a field-to-value map and RESP2 `ZRANGEBYSCORE ... WITHSCORES` returns
+  a member-to-score map. `CLIENT LIST` returns a list of client records.
+  Yii normalizes status replies and throws its own exceptions.
+
 Upgrade from 2.1.0
 ------------------
 * Retry handling in `PredisConnection` now relies on `predis` built-in retry policies. The

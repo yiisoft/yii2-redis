@@ -3,7 +3,7 @@ O'rnatish
 
 ## Talablar
 
-Barcha komponentlar to'g'ri ishlashi uchun kamida [Redis](https://redis.io/) 2.6.12 versiyasi talab qilinadi.
+Barcha komponentlar to'g'ri ishlashi uchun kamida [Redis](https://redis.io/) 3.0 versiyasi talab qilinadi.
 
 ## Composer orqali o'rnatish
 
@@ -33,9 +33,11 @@ return [
     'components' => [
         'redis' => [
             'class' => 'yii\redis\Connection',
-            'hostname' => 'localhost',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => [
+                'host' => 'localhost',
+                'port' => 6379,
+                'database' => 0,
+            ],
         ],
     ]
 ];

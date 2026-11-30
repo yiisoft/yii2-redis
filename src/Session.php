@@ -6,6 +6,8 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yii\redis;
 
 use Yii;
@@ -28,9 +30,11 @@ use yii\di\Instance;
  *         'session' => [
  *             'class' => 'yii\redis\Session',
  *             'redis' => [
- *                 'hostname' => 'localhost',
- *                 'port' => 6379,
- *                 'database' => 0,
+ *                 'parameters' => [
+ *                     'host' => 'localhost',
+ *                     'port' => 6379,
+ *                     'database' => 0,
+ *                 ],
  *             ]
  *         ],
  *     ],
@@ -58,20 +62,20 @@ use yii\di\Instance;
 class Session extends \yii\web\Session
 {
     /**
-     * @var ConnectionInterface|string|array the Redis [[Connection]] object or the application component ID of the Redis [[Connection]].
+     * @var ConnectionInterface|Instance|string|array<string, mixed> the Redis [[Connection]] object or the application component ID of the Redis [[Connection]].
      * This can also be an array that is used to create a redis [[Connection]] instance in case you do not want do configure
      * redis connection as an application component.
      * After the Session object is created, if you want to change this property, you should only assign it
      * with a Redis [[Connection]] object.
      */
-    public $redis = 'redis';
+    public ConnectionInterface|Instance|array|string $redis = 'redis';
     /**
-     * @var string a string prefixed to every cache key so that it is unique. If not set,
+     * @var string|null a string prefixed to every cache key so that it is unique. If not set,
      * it will use a prefix generated from [[Application::id]]. You may set this property to be an empty string
      * if you don't want to use key prefix. It is recommended that you explicitly set this property to some
      * static value if the cached data needs to be shared among multiple applications.
      */
-    public $keyPrefix;
+    public ?string $keyPrefix = null;
 
 
     /**
@@ -79,13 +83,23 @@ class Session extends \yii\web\Session
      * This method will initialize the [[redis]] property to make sure it refers to a valid redis connection.
      * @throws InvalidConfigException if [[redis]] is invalid.
      */
-    public function init()
+    public function init(): void
     {
-        $this->redis = Instance::ensure($this->redis, ConnectionInterface::class);
+        $this->getRedis();
         if ($this->keyPrefix === null) {
             $this->keyPrefix = substr(md5(Yii::$app->id), 0, 5);
         }
         parent::init();
+    }
+
+    public function getRedis(): ConnectionInterface
+    {
+        if (!$this->redis instanceof ConnectionInterface) {
+            $config = is_array($this->redis) ? $this->redis + ['class' => Connection::class] : $this->redis;
+            $this->redis = Instance::ensure($config, ConnectionInterface::class);
+        }
+
+        return $this->redis;
     }
 
     /**
@@ -93,7 +107,7 @@ class Session extends \yii\web\Session
      * This method overrides the parent implementation and always returns true.
      * @return bool whether to use custom storage.
      */
-    public function getUseCustomStorage()
+    public function getUseCustomStorage(): bool
     {
         return true;
     }
@@ -105,7 +119,7 @@ class Session extends \yii\web\Session
      * @param string $sessionName session name
      * @return bool whether session is opened successfully
      */
-    public function openSession($savePath, $sessionName)
+    public function openSession($savePath, $sessionName): bool
     {
         if ($this->useLegacyStrictMode()) {
             $id = $this->getId();
@@ -127,9 +141,9 @@ class Session extends \yii\web\Session
      * @return bool whether a session with the given ID exists in redis
      * @since 2.1.3
      */
-    public function sessionIdExists($id)
+    public function sessionIdExists(string $id): bool
     {
-        return (bool) $this->redis->exists($this->calculateKey($id));
+        return (bool) $this->getRedis()->exists($this->calculateKey($id));
     }
 
     /**
@@ -138,9 +152,9 @@ class Session extends \yii\web\Session
      * @param string $id session ID
      * @return string the session data
      */
-    public function readSession($id)
+    public function readSession($id): string
     {
-        $data = $this->redis->executeCommand('GET', [$this->calculateKey($id)]);
+        $data = $this->getRedis()->executeCommand('GET', [$this->calculateKey($id)]);
 
         return $data === false || $data === null ? '' : $data;
     }
@@ -152,14 +166,14 @@ class Session extends \yii\web\Session
      * @param string $data session data
      * @return bool whether session write is successful
      */
-    public function writeSession($id, $data)
+    public function writeSession($id, $data): bool
     {
         if ($this->useLegacyStrictMode() && $id === $this->_forceRegenerateId) {
             //Ignore write when forceRegenerate is active for this id
             return true;
         }
 
-        return (bool) $this->redis->executeCommand('SET', [$this->calculateKey($id), $data, 'EX', $this->getTimeout()]);
+        return (bool) $this->getRedis()->executeCommand('SET', [$this->calculateKey($id), $data, 'EX', $this->getTimeout()]);
     }
 
     /**
@@ -168,9 +182,9 @@ class Session extends \yii\web\Session
      * @param string $id session ID
      * @return bool whether session is destroyed successfully
      */
-    public function destroySession($id)
+    public function destroySession($id): bool
     {
-        $this->redis->executeCommand('DEL', [$this->calculateKey($id)]);
+        $this->getRedis()->executeCommand('DEL', [$this->calculateKey($id)]);
         // @see https://github.com/yiisoft/yii2-redis/issues/82
         return true;
     }
@@ -182,7 +196,7 @@ class Session extends \yii\web\Session
      * versions and with a configured [[handler]] that does not implement `validateId()`.
      * @return bool whether strict mode is enabled and the active session handler does not validate session IDs
      */
-    private function useLegacyStrictMode()
+    private function useLegacyStrictMode(): bool
     {
         return $this->getUseStrictMode()
             && !(is_object($this->handler) && method_exists($this->handler, 'validateId'));
@@ -193,8 +207,8 @@ class Session extends \yii\web\Session
      * @param string $id session variable name
      * @return string a safe cache key associated with the session variable name
      */
-    protected function calculateKey($id)
+    protected function calculateKey(string $id): string
     {
-        return $this->keyPrefix . md5(json_encode([__CLASS__, $id]));
+        return $this->keyPrefix . md5(json_encode([__CLASS__, $id], JSON_THROW_ON_ERROR));
     }
 }

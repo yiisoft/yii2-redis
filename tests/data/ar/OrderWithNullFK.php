@@ -6,22 +6,24 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis\data\ar;
 
 /**
  * Class Order
  *
  * @property integer $id
- * @property integer $customer_id
+ * @property int|string|null $customer_id
  * @property integer $created_at
- * @property string $total
+ * @property int|float|string $total
  */
 class OrderWithNullFK extends ActiveRecord
 {
     /**
      * @inheritdoc
      */
-    public static function primaryKey()
+    public static function primaryKey(): array
     {
         return ['id'];
     }
@@ -29,7 +31,7 @@ class OrderWithNullFK extends ActiveRecord
     /**
      * @inheritdoc
      */
-    public function attributes()
+    public function attributes(): array
     {
         return ['id', 'customer_id', 'created_at', 'total'];
     }

@@ -6,6 +6,8 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yii\redis;
 
 use yii\db\Exception;
@@ -16,18 +18,16 @@ use yii\db\Exception;
  */
 class SocketException extends Exception
 {
-    public function __construct($message = null, $code = '', ?\Exception $previous = null)
+    public function __construct(string $message = '', int $code = 0, ?\Throwable $previous = null)
     {
-        if (!YII_DEBUG) {
-            $message = preg_replace('~AUTH \S+ \S+~', 'AUTH *** ***', $message);
-        }
-        parent::__construct($message, $code, $previous);
+        $message = preg_replace('~\bAUTH [^\r\n]+~', 'AUTH ***', $message) ?? $message;
+        parent::__construct($message, [], (string) $code, $previous);
     }
 
     /**
      * @return string the user-friendly name of this exception
      */
-    public function getName()
+    public function getName(): string
     {
         return 'Redis Socket Exception';
     }

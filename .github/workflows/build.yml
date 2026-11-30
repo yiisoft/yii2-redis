@@ -38,10 +38,6 @@ jobs:
           - ubuntu-latest
 
         php:
-          - "7.4"
-          - "8.0"
-          - "8.1"
-          - "8.2"
           - "8.3"
           - "8.4"
           - "8.5"
@@ -57,6 +53,10 @@ jobs:
           PHP_VERSION: ${{ matrix.php }}
         run: |
           make test v="$PHP_VERSION"
+
+      - name: Show Compose logs on failure
+        if: ${{ failure() }}
+        run: docker compose logs --no-color
 
       - name: Upload coverage to Codecov.
         if: ${{ !cancelled() }}

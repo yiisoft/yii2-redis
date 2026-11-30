@@ -6,6 +6,8 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis;
 
 use yii\validators\UniqueValidator;
@@ -16,7 +18,7 @@ use yiiunit\extensions\redis\data\ar\OrderItem;
 /**
  * UniqueValidatorTest tests unique validator with Redis
  */
-class UniqueValidatorTest extends TestCase
+final class UniqueValidatorTest extends TestCase
 {
     public function testValidationInsert(): void
     {
@@ -54,6 +56,7 @@ class UniqueValidatorTest extends TestCase
         $validator = new UniqueValidator();
 
         $customer1 = Customer::findOne(['email' => 'user1@example.com']);
+        self::assertInstanceOf(Customer::class, $customer1);
 
         $this->assertFalse($customer1->hasErrors('email'));
         $validator->validateAttribute($customer1, 'email');
@@ -124,6 +127,7 @@ class UniqueValidatorTest extends TestCase
         $validator->targetAttribute = ['order_id', 'item_id'];
 
         $model1 = OrderItem::findOne(['order_id' => 1, 'item_id' => 1]);
+        self::assertInstanceOf(OrderItem::class, $model1);
 
         $this->assertFalse($model1->hasErrors('item_id'));
         $validator->validateAttribute($model1, 'item_id');
@@ -148,6 +152,7 @@ class UniqueValidatorTest extends TestCase
         $validator = new UniqueValidator();
 
         $model1 = OrderItem::findOne(['order_id' => 1, 'item_id' => 1]);
+        self::assertInstanceOf(OrderItem::class, $model1);
 
         $this->assertFalse($model1->hasErrors('quantity'));
         $validator->validateAttribute($model1, 'quantity');

@@ -6,29 +6,11 @@
  * @license https://www.yiiframework.com/license/
  */
 
-namespace yiiunit\extensions\redis\base;
-
-/**
- * Mock for the time() function for caching classes.
- * @return int
- */
-function time()
-{
-    return \yiiunit\extensions\redis\base\AbstractCacheTestCase::$time ?: \time();
-}
-
-/**
- * Mock for the microtime() function for caching classes.
- * @param bool $float
- * @return float
- */
-function microtime($float = false)
-{
-    return \yiiunit\extensions\redis\base\AbstractCacheTestCase::$microtime ?: \microtime($float);
-}
+declare(strict_types=1);
 
 namespace yiiunit\extensions\redis\base;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use yii\caching\Cache;
 use yii\caching\CacheInterface;
 use yii\caching\TagDependency;
@@ -40,38 +22,19 @@ use yiiunit\extensions\redis\TestCase;
 abstract class AbstractCacheTestCase extends TestCase
 {
     /**
-     * @var int virtual time to be returned by mocked time() function.
-     * Null means normal time() behavior.
-     */
-    public static $time;
-    /**
-     * @var float virtual time to be returned by mocked microtime() function.
-     * Null means normal microtime() behavior.
-     */
-    public static $microtime;
-
-
-    /**
      * @return CacheInterface
      */
-    abstract protected function getCacheInstance();
+    abstract protected function getCacheInstance(): CacheInterface;
 
     protected function setUp(): void
     {
         $this->mockApplication();
     }
 
-    protected function tearDown(): void
-    {
-        static::$time = null;
-        static::$microtime = null;
-        parent::tearDown();
-    }
-
     /**
      * @return CacheInterface
      */
-    public function prepare()
+    public function prepare(): CacheInterface
     {
         $cache = $this->getCacheInstance();
 
@@ -84,7 +47,7 @@ abstract class AbstractCacheTestCase extends TestCase
         return $cache;
     }
 
-    public function testSet()
+    public function testSet(): void
     {
         $cache = $this->getCacheInstance();
 
@@ -93,7 +56,7 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertTrue($cache->set('array_test', ['array_test' => 'array_test']));
     }
 
-    public function testGet()
+    public function testGet(): void
     {
         $cache = $this->prepare();
 
@@ -107,7 +70,7 @@ abstract class AbstractCacheTestCase extends TestCase
     }
 
     /**
-     * @return array testing multiSet with and without expiry
+     * @return list<array{int}> testing multiSet with and without expiry
      */
     public static function multiSetExpiry(): array
     {
@@ -115,10 +78,10 @@ abstract class AbstractCacheTestCase extends TestCase
     }
 
     /**
-     * @dataProvider multiSetExpiry
      * @param int $expiry
      */
-    public function testMultiset($expiry)
+    #[DataProvider('multiSetExpiry')]
+    public function testMultiset(int $expiry): void
     {
         $cache = $this->getCacheInstance();
         $cache->flush();
@@ -138,7 +101,7 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertEquals('array_test', $array['array_test']);
     }
 
-    public function testExists()
+    public function testExists(): void
     {
         $cache = $this->prepare();
 
@@ -150,29 +113,32 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertFalse($cache->exists('not_exists'));
     }
 
-    public function testArrayAccess()
+    public function testArrayAccess(): void
     {
         $cache = $this->getCacheInstance();
 
-        $cache['arrayaccess_test'] = new \stdClass();
-        $this->assertInstanceOf('stdClass', $cache['arrayaccess_test']);
+        $value = new \stdClass();
+        $value->source = 'redis';
+        $cache['arrayaccess_test'] = $value;
+        self::assertEquals($value, $cache->get('arrayaccess_test'));
+        self::assertEquals($value, $cache['arrayaccess_test']);
     }
 
-    public function testGetValueNonExistent()
+    public function testGetValueNonExistent(): void
     {
         $cache = $this->getCacheInstance();
 
         $this->assertFalse($this->invokeMethod($cache, 'getValue', ['non_existent_key']));
     }
 
-    public function testGetNonExistent()
+    public function testGetNonExistent(): void
     {
         $cache = $this->getCacheInstance();
 
         $this->assertFalse($cache->get('non_existent_key'));
     }
 
-    public function testStoreSpecialValues()
+    public function testStoreSpecialValues(): void
     {
         $cache = $this->getCacheInstance();
 
@@ -183,7 +149,7 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertTrue($cache->get('bool_value'));
     }
 
-    public function testMultiGet()
+    public function testMultiGet(): void
     {
         $cache = $this->prepare();
 
@@ -193,7 +159,7 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertSame(['number_test' => 42, 'non_existent_key' => false], $cache->multiGet(['number_test', 'non_existent_key']));
     }
 
-    public function testDefaultTtl()
+    public function testDefaultTtl(): void
     {
         /** @var Cache $cache */
         $cache = $this->getCacheInstance();
@@ -201,7 +167,7 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertSame(0, $cache->defaultDuration);
     }
 
-    public function testExpire()
+    public function testExpire(): void
     {
         $cache = $this->getCacheInstance();
 
@@ -212,7 +178,7 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertFalse($cache->get('expire_test'));
     }
 
-    public function testExpireAdd()
+    public function testExpireAdd(): void
     {
         $cache = $this->getCacheInstance();
 
@@ -223,7 +189,7 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertFalse($cache->get('expire_testa'));
     }
 
-    public function testAdd()
+    public function testAdd(): void
     {
         $cache = $this->prepare();
 
@@ -237,7 +203,7 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertEquals(13, $cache->get('add_test'));
     }
 
-    public function testMultiAdd()
+    public function testMultiAdd(): void
     {
         $cache = $this->prepare();
 
@@ -252,7 +218,7 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertEquals(13, $cache->get('add_test'));
     }
 
-    public function testDelete()
+    public function testDelete(): void
     {
         $cache = $this->prepare();
 
@@ -261,45 +227,40 @@ abstract class AbstractCacheTestCase extends TestCase
         $this->assertFalse($cache->get('number_test'));
     }
 
-    public function testFlush()
+    public function testFlush(): void
     {
         $cache = $this->prepare();
         $this->assertTrue($cache->flush());
         $this->assertFalse($cache->get('number_test'));
     }
 
-    public function testGetOrSet()
+    public function testGetOrSet(): void
     {
         $cache = $this->prepare();
 
-        $expected = $this->getOrSetCallable($cache);
-        $callable = [$this, 'getOrSetCallable'];
+        $expected = $cache::class;
+        $callable = static function (?CacheInterface $provided = null) use ($cache): string {
+            self::assertSame($cache, $provided);
+
+            return $provided::class;
+        };
 
         $this->assertFalse($cache->get('something'));
         $this->assertEquals($expected, $cache->getOrSet('something', $callable));
         $this->assertEquals($expected, $cache->get('something'));
     }
 
-    public function getOrSetCallable($cache)
-    {
-        return get_class($cache);
-    }
-
-    public function testGetOrSetWithDependencies()
+    public function testGetOrSetWithDependencies(): void
     {
         $cache = $this->prepare();
         $dependency = new TagDependency(['tags' => 'test']);
 
         $expected = 'SilverFire';
-        $loginClosure = function ($cache) use (&$login) {
-            return 'SilverFire';
-        };
+        $loginClosure = static fn (): string => 'SilverFire';
         $this->assertEquals($expected, $cache->getOrSet('some-login', $loginClosure, null, $dependency));
 
         // Call again with another login to make sure that value is cached
-        $loginClosure = function ($cache) use (&$login) {
-            return 'SamDark';
-        };
+        $loginClosure = static fn (): string => 'SamDark';
         $this->assertEquals($expected, $cache->getOrSet('some-login', $loginClosure, null, $dependency));
 
         $dependency->invalidate($cache, 'test');

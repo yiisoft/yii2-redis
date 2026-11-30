@@ -8,9 +8,12 @@
     <br>
 </p>
 
-This extension provides [redis](https://redis.io/) key-value store support for the [Yii framework 2.0](https://www.yiiframework.com).
+This extension provides [Redis](https://redis.io/) key-value store support for the [Yii framework 2.0](https://www.yiiframework.com).
 It provides `Cache`, `Mutex`, and `Session` handlers, as well as an `ActiveRecord` implementation that allows
 you to store and query structured data in a familiar way.
+
+The extension uses Predis for all connections and supports Redis Sentinel and [Valkey](https://valkey.io/). Cache, Session, and Mutex can also use Redis Cluster.
+See the [connection configuration guide](docs/guide/installation.md#configuration) for setup instructions.
 
 [![Latest Stable Version](https://img.shields.io/packagist/v/yiisoft/yii2-redis.svg?style=for-the-badge&label=Stable&logo=packagist)](https://packagist.org/packages/yiisoft/yii2-redis)
 [![Total Downloads](https://img.shields.io/packagist/dt/yiisoft/yii2-redis.svg?style=for-the-badge&label=Downloads)](https://packagist.org/packages/yiisoft/yii2-redis)
@@ -19,32 +22,24 @@ you to store and query structured data in a familiar way.
 [![Static Analysis](https://img.shields.io/github/actions/workflow/status/yiisoft/yii2-redis/static.yml?style=for-the-badge&label=Static)](https://github.com/yiisoft/yii2-redis/actions/workflows/static.yml)
 
 
-Requirements
-------------
-
-Redis version 2.6.12 or later is required for all components to work properly.
-
-> If you want to use Redis Sentinel, Redis Cluster, or [Valkey](https://valkey.io) features, use the [Predis connection](docs/guide/predis.md).
-
 Installation
 ------------
 
 > [!IMPORTANT]
-> - The minimum required [PHP](https://www.php.net/) version is PHP `7.4`.
-> - It works best with PHP `8`.
+> - The minimum required [PHP](https://www.php.net/) version is PHP `8.3`.
 
 The preferred way to install this extension is through [composer](https://getcomposer.org/download/).
 
 Either run
 
 ```shell
-php composer.phar require --prefer-dist yiisoft/yii2-redis:"~2.1.0"
+php composer.phar require --prefer-dist yiisoft/yii2-redis:"~3.0.0"
 ```
 
 or add
 
 ```json
-"yiisoft/yii2-redis": "~2.1.0"
+"yiisoft/yii2-redis": "~3.0.0"
 ```
 
 to the require section of your composer.json.
@@ -53,7 +48,7 @@ to the require section of your composer.json.
 Configuration
 -------------
 
-To use this extension, you have to configure the Connection class in your application configuration:
+Configure the `yii\redis\Connection` application component with Predis connection parameters:
 
 ```php
 return [
@@ -61,27 +56,30 @@ return [
     'components' => [
         'redis' => [
             'class' => 'yii\redis\Connection',
-            'hostname' => 'localhost',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => [
+                'host' => 'localhost',
+                'port' => 6379,
+                'database' => 0,
+            ],
         ],
     ]
 ];
 ```
 
-**SSL configuration** example:
+**TLS configuration**
+
+Set the connection scheme to `tls`. When the server requires a client certificate, supply it and its private key in `ssl`.
+
 ```php
 return [
-    //....
     'components' => [
         'redis' => [
             'class' => 'yii\redis\Connection',
-            'hostname' => 'localhost',
-            'port' => 6380,
-            'database' => 0,
-            'useSSL' => true,
-            // Use contextOptions for more control over the connection (https://www.php.net/manual/en/context.php), not usually needed
-            'contextOptions' => [
+            'parameters' => [
+                'scheme' => 'tls',
+                'host' => 'localhost',
+                'port' => 6380,
+                'database' => 0,
                 'ssl' => [
                     'local_cert' => '/path/to/local/certificate',
                     'local_pk' => '/path/to/local/private_key',
@@ -89,21 +87,6 @@ return [
             ],
         ],
     ],
-];
-```
-
-**Configuring The Connection Scheme**
-
-By default, Redis will use the tcp scheme when connecting to your Redis server; however, you may use TLS / SSL encryption by specifying a scheme configuration option in your application configuration:
-```php
-return [
-    //....
-    'components' => [
-        'redis' => [
-            //....
-            'scheme' => 'tls'
-        ]
-    ]
 ];
 ```
 

@@ -3,14 +3,17 @@ includes:
   - phpstan-baseline.neon
 parameters:
   phpVersion:
-    min: 70400
-    max: 80400
+    min: 80300
+    max: 80600
   level: 8
   dynamicConstantNames:
     - YII_ENABLE_ERROR_HANDLER
     - YII_DEBUG
   bootstrapFiles:
     - tests/bootstrap.php
+  stubFiles:
+    - support/yii-active-query.stub
+    - support/yii-cache.stub
   scanFiles:
     - support/ide-helper.php
   excludePaths:
@@ -18,5 +21,3 @@ parameters:
   paths:
     - src
     - tests
-  ignoreErrors:
-    - '#Anonymous function has an unused use#'

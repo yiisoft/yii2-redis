@@ -6,47 +6,37 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis;
 
-use Yii;
-use yii\helpers\ArrayHelper;
-use yii\log\Logger;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use yii\db\Exception;
 use yii\redis\Connection;
 use yii\redis\SocketException;
-use yiiunit\extensions\redis\support\ConnectionWithErrorEmulator;
 
-/**
- * @group redis
- */
-class RedisConnectionTest extends TestCase
+#[Group('redis')]
+final class RedisConnectionTest extends TestCase
 {
-    protected function tearDown(): void
-    {
-        $this->getConnection(false)->configSet('timeout', 0);
-        $this->getConnection()->close();
-        parent::tearDown();
-    }
-
     /**
      * test connection to redis and selection of db
      */
     public function testConnect(): void
     {
         $db = $this->getConnection(false);
-        $database = $db->database;
         $db->open();
         $this->assertTrue($db->ping());
         $db->set('YIITESTKEY', 'YIITESTVALUE');
         $db->close();
 
         $db = $this->getConnection(false);
-        $db->database = $database;
         $db->open();
         $this->assertEquals('YIITESTVALUE', $db->get('YIITESTKEY'));
         $db->close();
 
         $db = $this->getConnection(false);
-        $db->database = 1;
+        $db->select(1);
         $db->open();
         $this->assertNull($db->get('YIITESTKEY'));
         $db->close();
@@ -68,9 +58,9 @@ class RedisConnectionTest extends TestCase
     }
 
     /**
-     * @return array
+     * @return list<array{int|string}>
      */
-    public function keyValueData(): array
+    public static function keyValueData(): array
     {
         return [
             [123],
@@ -83,10 +73,10 @@ class RedisConnectionTest extends TestCase
     }
 
     /**
-     * @dataProvider keyValueData
-     * @param mixed $data
+     * @param int|string $data
      */
-    public function testStoreGet($data): void
+    #[DataProvider('keyValueData')]
+    public function testStoreGet(int|string $data): void
     {
         $db = $this->getConnection(true);
 
@@ -106,141 +96,83 @@ class RedisConnectionTest extends TestCase
         $this->assertTrue($db2->ping());
     }
 
-    /**
-     * @skip Flaky Test fixme
-     */
-    public function testConnectionTimeout(): void
+    public function testAfterOpenSeesAConnectedClient(): void
     {
-        $this->markTestSkipped('This test is skipped due to flakiness.');
-
         $db = $this->getConnection(false);
-        $db->configSet('timeout', 1);
-        $this->assertTrue($db->ping());
-        sleep(1);
-        $this->assertTrue($db->ping());
-
+        $db->on(Connection::EVENT_AFTER_OPEN, static function () use ($db): void {
+            self::assertTrue($db->getIsActive());
+        });
+        $db->open();
         $db->close();
-        $db->on(Connection::EVENT_AFTER_OPEN, function () {
-            // sleep 2 seconds after connect to make every command time out
-            sleep(2);
-        });
-
-        $exception = false;
-        try {
-            sleep(4);
-            $db->ping();
-        } catch (SocketException $e) {
-            $exception = true;
-        }
-        $this->assertTrue($exception, 'SocketException should have been thrown.');
     }
 
-    public function testConnectionTimeoutRetry(): void
+    public function testServerErrorsPreserveTheirCause(): void
     {
-        $logger = new Logger();
-        Yii::setLogger($logger);
-
         $db = $this->getConnection(false);
-        $db->retries = 1;
-        $db->configSet('timeout', 1);
 
-        $this->assertTrue($db->ping());
-        usleep(500000);
-        $this->assertTrue($db->ping());
-        sleep(2);
-
-        $logMessages = array_map(static function ($entry) {
-            return (string) $entry[0];
-        }, $logger->messages);
-
-        $reconnectionFound = false;
-        foreach ($logMessages as $message) {
-            if (strpos($message, 'Opening redis DB connection') !== false) {
-                if ($reconnectionFound) {
-                    $this->assertTrue(true, 'Reconnection detected');
-                    return;
-                }
-                $reconnectionFound = true;
-            }
-        }
-
-        $this->assertTrue($db->ping(), 'Connection works after timeout');
-    }
-
-    public function testConnectionTimeoutRetryWithFirstFail(): void
-    {
-        $logger = new Logger();
-        Yii::setLogger($logger);
-
-        $databases = TestCase::getParam('databases');
-        $redis = $databases['redis'] ?? [];
-        $db = new ConnectionWithErrorEmulator($redis);
-        $db->retries = 3;
-
-        $db->configSet('timeout', 1);
-        $this->assertCount(3, $logger->messages, 'log of connection and init commands.');
-
-        $this->assertTrue($db->ping());
-        $this->assertCount(4, $logger->messages, 'log +1 ping command.');
-
-        sleep(2);
-
-        // Set flag for emulate socket error
-        $db->isTemporaryBroken = true;
-
-        $this->assertTrue($db->ping());
-        $this->assertCount(10, $logger->messages, 'log +1 ping command, and two reconnections.'
-            . print_r(
-                array_map(
-                    static function ($s) {
-                        return (string) $s;
-                    },
-                    ArrayHelper::getColumn($logger->messages, 0)
-                ),
-                true
-            ));
-    }
-
-    /**
-     * Retry connecting 2 times
-     * @skip Flaky Test fixme
-     */
-    public function testConnectionTimeoutRetryCount(): void
-    {
-        $this->markTestSkipped('This test is skipped due to flakiness.');
-
-        $logger = new Logger();
-        Yii::setLogger($logger);
-
-        $db = $this->getConnection(false);
-        $db->retries = 2;
-        $db->configSet('timeout', 1);
-        $db->on(Connection::EVENT_AFTER_OPEN, function () {
-            // sleep 2 seconds after connect to make every command time out
-            sleep(2);
-        });
-        $this->assertCount(3, $logger->messages, 'log of connection and init commands.');
-
-        $exception = false;
         try {
-            // should try to reconnect 2 times, before finally failing
-            // results in 3 times sending the PING command to redis
-            sleep(4);
-            $db->ping();
-        } catch (SocketException $e) {
-            $exception = true;
+            $db->executeCommand('GET');
+            self::fail('Redis should reject GET without a key.');
+        } catch (Exception $exception) {
+            self::assertInstanceOf(\Predis\Response\ServerException::class, $exception->getPrevious());
+        } finally {
+            $db->close();
         }
-        $this->assertTrue($exception, 'SocketException should have been thrown.');
-        $this->assertCount(14, $logger->messages, 'log +1 ping command, and reconnection.'
-            . print_r(
-                array_map(
-                    function ($s) {
-                        return (string) $s;
-                    },
-                    ArrayHelper::getColumn($logger->messages, 0)
-                ),
-                true
-            ));
+    }
+
+    public function testRedisErrorsAreExceptionsEvenWhenPredisReturnsErrors(): void
+    {
+        $db = $this->getConnection(false);
+        $db->options = ['exceptions' => false];
+
+        $this->expectException(Exception::class);
+        $db->executeCommand('GET');
+    }
+
+    public function testExplicitPredisConfiguration(): void
+    {
+        $configured = $this->getConnection(false);
+        $db = new Connection([
+            'parameters' => $configured->parameters,
+            'options' => ['prefix' => 'predis:'],
+        ]);
+        $this->assertTrue($db->set('key', 'value'));
+        $this->assertSame('value', $configured->get('predis:key'));
+        $db->del('key');
+        $db->close();
+        $configured->close();
+    }
+
+    public function testSocketExceptionRedactsAuthenticationArguments(): void
+    {
+        $exception = new SocketException("Read failed.\nRedis command was: AUTH user secret");
+        self::assertSame("Read failed.\nRedis command was: AUTH ***", $exception->getMessage());
+        self::assertSame('Redis Socket Exception', $exception->getName());
+    }
+
+    public function testDisconnectedSocketIsRetried(): void
+    {
+        $db = $this->getConnection(false);
+        $db->options = ['parameters' => ['retry' => new \Predis\Retry\Retry(new \Predis\Retry\Strategy\NoBackoff(), 1)]];
+
+        $id = $db->executeCommand('CLIENT ID');
+        $other = $this->getConnection(false);
+        $this->assertSame(1, $other->executeCommand('CLIENT KILL', ['ID', $id]));
+        $other->close();
+        $this->assertTrue($db->ping());
+        $db->close();
+    }
+
+    public function testDisconnectedSocketThrowsWithoutRetry(): void
+    {
+        $db = $this->getConnection(false);
+        $id = $db->executeCommand('CLIENT ID');
+        $other = $this->getConnection(false);
+        $this->assertSame(1, $other->executeCommand('CLIENT KILL', ['ID', $id]));
+        $other->close();
+
+        $this->expectException(SocketException::class);
+        $db->ping();
     }
 
     /**
@@ -274,14 +206,14 @@ class RedisConnectionTest extends TestCase
     {
         $redis = $this->getConnection();
         $this->assertIsArray($redis->executeCommand('CONFIG GET', ['port']));
-        $this->assertIsString($redis->clientList());
-        $this->assertIsString($redis->executeCommand('CLIENT LIST'));
+        $this->assertIsArray($redis->clientList());
+        $this->assertIsArray($redis->executeCommand('CLIENT LIST'));
     }
 
     /**
-     * @return array
+     * @return list<array{members: list<array{string, int}>, cases: list<array{string, string, ?string, ?string, ?int, ?int, array<int|string, string>}>}>
      */
-    public function zRangeByScoreData(): array
+    public static function zRangeByScoreData(): array
     {
         return [
             [
@@ -298,9 +230,9 @@ class RedisConnectionTest extends TestCase
 
                     // with scores, but no limit
                     ['0', '(1', 'WITHSCORES', null, null, null, []],
-                    ['1', '(2', 'WITHSCORES', null, null, null, ['foo', 1]],
-                    ['2', '(3', 'WITHSCORES', null, null, null, ['bar', 2]],
-                    ['(0', '2', 'WITHSCORES', null, null, null, ['foo', 1, 'bar', 2]],
+                    ['1', '(2', 'WITHSCORES', null, null, null, ['foo' => '1']],
+                    ['2', '(3', 'WITHSCORES', null, null, null, ['bar' => '2']],
+                    ['(0', '2', 'WITHSCORES', null, null, null, ['foo' => '1', 'bar' => '2']],
 
                     // with limit, but no scores
                     ['0', '(1', null, 'LIMIT', 0, 1, []],
@@ -310,19 +242,19 @@ class RedisConnectionTest extends TestCase
 
                     // with both scores and limit
                     ['0', '(1', 'WITHSCORES', 'LIMIT', 0, 1, []],
-                    ['1', '(2', 'WITHSCORES', 'LIMIT', 0, 1, ['foo', 1]],
-                    ['2', '(3', 'WITHSCORES', 'LIMIT', 0, 1, ['bar', 2]],
-                    ['(0', '2', 'WITHSCORES', 'LIMIT', 0, 1, ['foo', 1]],
+                    ['1', '(2', 'WITHSCORES', 'LIMIT', 0, 1, ['foo' => '1']],
+                    ['2', '(3', 'WITHSCORES', 'LIMIT', 0, 1, ['bar' => '2']],
+                    ['(0', '2', 'WITHSCORES', 'LIMIT', 0, 1, ['foo' => '1']],
                 ],
             ],
         ];
     }
 
     /**
-     * @dataProvider zRangeByScoreData
-     * @param array $members
-     * @param array $cases
+     * @param list<array{string, int}> $members
+     * @param list<array{string, string, ?string, ?string, ?int, ?int, array<int|string, string>}> $cases
      */
+    #[DataProvider('zRangeByScoreData')]
     public function testZRangeByScore(array $members, array $cases): void
     {
         $redis = $this->getConnection();
@@ -343,18 +275,14 @@ class RedisConnectionTest extends TestCase
             } else {
                 $rows = $redis->zrangebyscore($set, $min, $max);
             }
-            $this->assertTrue(is_array($rows));
-            $this->assertEquals(count($expectedRows), count($rows));
-            for ($i = 0; $i < count($expectedRows); $i++) {
-                $this->assertEquals($expectedRows[$i], $rows[$i]);
-            }
+            self::assertSame($expectedRows, $rows);
         }
     }
 
     /**
-     * @return array
+     * @return list<array{list<string|null>, array<string, string>}>
      */
-    public function hmSetData(): array
+    public static function hmSetData(): array
     {
         return [
             [
@@ -377,10 +305,10 @@ class RedisConnectionTest extends TestCase
     }
 
     /**
-     * @dataProvider hmSetData
-     * @param array $params
-     * @param array $pairs
+     * @param list<string|null> $params
+     * @param array<string, string> $pairs
      */
+    #[DataProvider('hmSetData')]
     public function testHMSet(array $params, array $pairs): void
     {
         $redis = $this->getConnection();
@@ -390,41 +318,5 @@ class RedisConnectionTest extends TestCase
             $actual = $redis->hget($set, $field);
             $this->assertEquals($expected, $actual);
         }
-    }
-
-    /**
-     * Test that parseResponse throws SocketException when fread() returns empty string
-     * on a broken socket, instead of looping forever in the bulk reply while($length > 0) loop.
-     *
-     * This simulates a Redis node dying mid-response during cluster failover/node replacement:
-     * the bulk reply header ($200\r\n) is received, but the body never arrives.
-     */
-    public function testParseResponseBulkReplyBrokenSocket(): void
-    {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
-        $this->assertNotFalse($pair, 'Failed to create socket pair');
-
-        [$client, $server] = $pair;
-        stream_set_timeout($client, 1);
-
-        // Simulate: Redis sends bulk reply header, then the node dies before sending the body.
-        // Use stream_socket_shutdown to close only the write side of the server,
-        // so fwrite() on the client still succeeds but fread() gets EOF after the header.
-        fwrite($server, "\$200\r\n");
-        stream_socket_shutdown($server, STREAM_SHUT_WR);
-
-        // Inject the fake socket into a Connection instance
-        $db = new Connection();
-        $pool = new \ReflectionProperty(Connection::class, '_pool');
-        $pool->setAccessible(true);
-        $pool->setValue($db, ['tcp://fake:6379' => $client]);
-
-        $db->hostname = 'fake';
-        $db->port = 6379;
-
-        $this->expectException(SocketException::class);
-        $this->expectExceptionMessageMatches('/Failed to read from socket/');
-
-        $this->invokeMethod($db, 'sendRawCommand', ["*2\r\n\$3\r\nGET\r\n\$3\r\nfoo\r\n", ['GET', 'foo']]);
     }
 }

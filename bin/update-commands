@@ -2,7 +2,7 @@
 <?php
 
 /*
- * This scripts is used to update the PHPdoc annotations for redis commands in the Connection.php class.
+ * Updates Redis command annotations.
  */
 
 use yii\helpers\Inflector;
@@ -37,14 +37,10 @@ for($i = 0; $i < $n; $i++) {
         'descr' => $descr,
     ];
 }
-// print_r($commands);
-
-$commandArray = [];
-foreach($commands as $name => $info) {
-    $name = strtoupper($name);
-    $commandArray[] = "        '$name', // " . $info['descr'];
+if ($commands === []) {
+    Console::stderr("No Redis commands found.\n");
+    exit(1);
 }
-print_r($commandArray);
 
 // command args that are hard to transform into php automatically
 $specialArgs = [
@@ -95,26 +91,27 @@ foreach($commands as $name => $info) {
 }
 print_r($methods);
 
-if (!Console::confirm('Update redis\Connection class now?')) {
-    Console::stderr("aborting...\n");
+if (!Console::confirm('Update the Redis command annotations?')) {
     exit(1);
 }
-Console::stderr('Updating class docs...');
 
-$file = __DIR__.'/../src/Connection.php';
-$content = file_get_contents($file);
-if ($content === false) {
-    Console::stderr("failed to read file $file !\n");
-    exit(1);
-}
-$newContent = $content;
+$replacements = [
+    __DIR__ . '/../src/ConnectionInterface.php' => [
+        '~( \* @method.*?\n)+~si',
+        implode("\n", $methods) . "\n",
+    ],
+];
 
-$newContent =  preg_replace('~( \* @method.*?\n)+~si', implode("\n", $methods) . "\n", $newContent);
-$newContent =  preg_replace('~\$redisCommands = \[.+?\];~si', "\$redisCommands = [\n" . implode("\n", $commandArray) . "\n    ];", $newContent);
+foreach ($replacements as $file => [$pattern, $replacement]) {
+    $content = file_get_contents($file);
+    if ($content === false) {
+        Console::stderr("Failed to read $file.\n");
+        exit(1);
+    }
 
-if ($content === $newContent) {
-    Console::stderr("no changes!\n");
-} else {
-    file_put_contents($file, $newContent);
-    Console::stderr("done.\n");
+    $newContent = preg_replace_callback($pattern, static fn (): string => $replacement, $content);
+    if ($newContent === null || ($newContent !== $content && file_put_contents($file, $newContent) === false)) {
+        Console::stderr("Failed to update $file.\n");
+        exit(1);
+    }
 }

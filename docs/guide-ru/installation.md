@@ -3,7 +3,7 @@
 
 ## Требования
 
-Для того, чтобы все компоненты работали должным образом, требуется хотя бы версия redis 2.6.12.
+Для того, чтобы все компоненты работали должным образом, требуется хотя бы версия Redis 3.0.
 
 ## Getting Composer package
 
@@ -33,9 +33,11 @@ return [
     'components' => [
         'redis' => [
             'class' => 'yii\redis\Connection',
-            'hostname' => 'localhost',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => [
+                'host' => 'localhost',
+                'port' => 6379,
+                'database' => 0,
+            ],
         ],
     ]
 ];

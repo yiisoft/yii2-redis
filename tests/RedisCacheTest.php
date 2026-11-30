@@ -6,28 +6,32 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis;
 
+use PHPUnit\Framework\Attributes\Group;
 use yii\redis\Cache;
 use yii\redis\Connection;
+use yii\redis\ConnectionInterface;
 use yiiunit\extensions\redis\base\AbstractCacheTestCase;
 
 /**
  * Class for testing redis cache backend
- * @group redis
- * @group caching
  */
-class RedisCacheTest extends AbstractCacheTestCase
+#[Group('redis')]
+#[Group('caching')]
+final class RedisCacheTest extends AbstractCacheTestCase
 {
-    private $_cacheInstance;
+    private ?Cache $_cacheInstance = null;
 
     /**
      * @return Cache
      */
-    protected function getCacheInstance()
+    protected function getCacheInstance(): Cache
     {
         $databases = TestCase::getParam('databases');
-        $params = isset($databases['redis']) ? $databases['redis'] : null;
+        $params = $databases['redis'] ?? null;
         if ($params === null) {
             $this->markTestSkipped('No redis server connection configured.');
         }
@@ -44,7 +48,7 @@ class RedisCacheTest extends AbstractCacheTestCase
 
     protected function resetCacheInstance(): void
     {
-        $this->getCacheInstance()->redis->flushdb();
+        $this->getCacheInstance()->getRedis()->flushdb();
         $this->_cacheInstance = null;
     }
 
@@ -130,76 +134,80 @@ class RedisCacheTest extends AbstractCacheTestCase
         $this->assertSame($cache->get($key), $data);
     }
 
-    public function testReplica(): void
+    public function testPredisRoutesCacheReadsToReplicaAndWritesToPrimary(): void
     {
-        $this->resetCacheInstance();
-
-        $cache = $this->getCacheInstance();
-        $cache->enableReplicas = true;
-
-        $key = 'replica-1';
-        $value = 'replica';
-
-        //No Replica listed
-        $this->assertFalse($cache->get($key));
-        $cache->set($key, $value);
-        $this->assertSame($cache->get($key), $value);
-
-        $databases = TestCase::getParam('databases');
-        $redis = isset($databases['redis']) ? $databases['redis'] : null;
-
-        $cache->replicas = [
-            [
-                'hostname' => isset($redis['hostname']) ? $redis['hostname'] : 'localhost',
-                'password' => isset($redis['password']) ? $redis['password'] : null,
+        $redis = new Connection([
+            'parameters' => [
+                'tcp://redis-order-master:6379?role=master',
+                'tcp://redis-order-replica:6379?role=slave',
             ],
-        ];
-        $this->assertSame($cache->get($key), $value);
+            'options' => ['replication' => 'predis'],
+        ]);
+        $cache = new Cache(['redis' => $redis, 'keyPrefix' => 'cache:replication:']);
 
-        //One Replica listed
-        $this->resetCacheInstance();
-        $cache = $this->getCacheInstance();
-        $cache->enableReplicas = true;
-        $cache->replicas = [
-            [
-                'hostname' => isset($redis['hostname']) ? $redis['hostname'] : 'localhost',
-                'password' => isset($redis['password']) ? $redis['password'] : null,
-            ],
-        ];
-        $this->assertFalse($cache->get($key));
-        $cache->set($key, $value);
-        $this->assertSame($cache->get($key), $value);
+        try {
+            $replication = $redis->getClient()->getConnection();
+            self::assertInstanceOf(\Predis\Connection\Replication\MasterSlaveReplication::class, $replication);
 
-        //Multiple Replicas listed
-        $this->resetCacheInstance();
-        $cache = $this->getCacheInstance();
-        $cache->enableReplicas = true;
+            self::assertFalse($cache->get('missing'));
+            self::assertSame('redis-order-replica', $replication->getCurrent()->getParameters()->host);
+            self::assertTrue($cache->set('key', 'value'));
+            self::assertSame('redis-order-master', $replication->getCurrent()->getParameters()->host);
+            self::assertSame('value', $cache->get('key'));
+        } finally {
+            $cache->delete('key');
+            $redis->close();
+        }
+    }
 
-        $cache->replicas = [
-            [
-                'hostname' => isset($redis['hostname']) ? $redis['hostname'] : 'localhost',
-                'password' => isset($redis['password']) ? $redis['password'] : null,
-            ],
-            [
-                'hostname' => isset($redis['hostname']) ? $redis['hostname'] : 'localhost',
-                'password' => isset($redis['password']) ? $redis['password'] : null,
-            ],
-        ];
-        $this->assertFalse($cache->get($key));
-        $cache->set($key, $value);
-        $this->assertSame($cache->get($key), $value);
+    public function testFlushUsesCustomConnection(): void
+    {
+        $redis = $this->createMock(ConnectionInterface::class);
+        $redis->expects(self::once())->method('executeCommand')->with('FLUSHDB')->willReturn(true);
 
-        //invalid config
-        $this->resetCacheInstance();
-        $cache = $this->getCacheInstance();
-        $cache->enableReplicas = true;
+        self::assertTrue((new Cache(['redis' => $redis]))->flush());
+    }
 
-        $cache->replicas = ['redis'];
-        $this->assertFalse($cache->get($key));
-        $cache->set($key, $value);
-        $this->assertSame($cache->get($key), $value);
+    public function testSharedDatabaseFlushUsesThePhysicalPredisPrefix(): void
+    {
+        $db = $this->getConnection(false);
+        $db->options = ['prefix' => 'app:'];
+        $this->assertSharedFlush($db);
+    }
 
-        $this->resetCacheInstance();
+    private function assertSharedFlush(Connection $db): void
+    {
+        $cache = new Cache(['redis' => $db, 'shareDatabase' => true, 'keyPrefix' => 'yii:[cache]:']);
+        $other = new Cache(['redis' => $db, 'shareDatabase' => true, 'keyPrefix' => 'yii:c:']);
+
+        try {
+            self::assertTrue($cache->set('first', 'a'));
+            self::assertTrue($cache->set('second', 'b'));
+            self::assertTrue($other->set('first', 'other'));
+            self::assertTrue($cache->flush());
+            self::assertFalse($cache->get('first'));
+            self::assertFalse($cache->get('second'));
+            self::assertSame('other', $other->get('first'));
+        } finally {
+            $cache->flush();
+            $other->flush();
+        }
+    }
+
+    public function testClusterDetectionOnStandaloneServer(): void
+    {
+        self::assertFalse($this->getCacheInstance()->getIsCluster());
+    }
+
+    public function testMultiSetReportsTheKeyWhenExpiryFails(): void
+    {
+        $redis = $this->createMock(ConnectionInterface::class);
+        $redis->expects(self::exactly(5))->method('executeCommand')->willReturnCallback(
+            static fn (string $command): array|string => $command === 'EXEC' ? [true, 0, 1] : 'QUEUED',
+        );
+
+        $cache = new Cache(['redis' => $redis, 'keyPrefix' => '']);
+        self::assertSame(['first'], $cache->multiSet(['first' => 'a', 'second' => 'b'], 30));
     }
 
     public function testFlushWithSharedDatabase(): void
@@ -208,17 +216,17 @@ class RedisCacheTest extends AbstractCacheTestCase
         $this->resetCacheInstance();
         $instance->shareDatabase = true;
         $instance->keyPrefix = 'myprefix_';
-        $instance->redis->set('testkey', 'testvalue');
+        $instance->getRedis()->set('testkey', 'testvalue');
 
         for ($i = 0; $i < 1000; $i++) {
-            $instance->set(sha1($i), uniqid('', true));
+            $instance->set(sha1((string) $i), uniqid('', true));
         }
-        $keys = $instance->redis->keys('*');
+        $keys = $instance->getRedis()->keys('*');
         $this->assertCount(1001, $keys);
 
         $instance->flush();
 
-        $keys = $instance->redis->keys('*');
+        $keys = $instance->getRedis()->keys('*');
         $this->assertCount(1, $keys);
         $this->assertSame(['testkey'], $keys);
     }
