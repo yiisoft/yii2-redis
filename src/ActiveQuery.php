@@ -11,7 +11,7 @@ declare(strict_types=1);
 namespace yii\redis;
 
 use yii\base\Component;
-use yii\base\InvalidParamException;
+use yii\base\InvalidArgumentException;
 use yii\base\NotSupportedException;
 use yii\db\ActiveQueryInterface;
 use yii\db\ActiveQueryTrait;
@@ -442,7 +442,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * @param string $type the type of the script to generate
      * @param string|null $columnName
      * @return array<mixed>|bool|int|float|string|null
-     * @throws \yii\base\InvalidParamException
+     * @throws \yii\base\InvalidArgumentException
      * @throws \yii\base\NotSupportedException
      */
     private function findByPk(ConnectionInterface $db, array $where, string $type, ?string $columnName = null): array|bool|int|float|string|null
@@ -602,6 +602,6 @@ class ActiveQuery extends Component implements ActiveQueryInterface
 
                 return $max;
         }
-        throw new InvalidParamException('Unknown fetch type: ' . $type);
+        throw new InvalidArgumentException('Unknown fetch type: ' . $type);
     }
 }

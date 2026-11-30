@@ -7,6 +7,7 @@ Yii Framework 2 redis extension Change Log
 - Chg #318: Use `predis/predis` for all Redis connections (@s1lver)
 - Chg #318: Raise the minimum PHP version to 8.3 (@s1lver)
 - Chg #318: Bump version `predis/predis` to `3.8` (@s1lver)
+- Chg #318: Replace deprecated `yii\base\InvalidParamException` with `yii\base\InvalidArgumentException` (@s1lver)
 
 
 2.1.4 under development

@@ -12,7 +12,7 @@ namespace yiiunit\extensions\redis;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use yii\base\InvalidParamException;
+use yii\base\InvalidArgumentException;
 use yii\base\NotSupportedException;
 use yii\db\Exception;
 use yii\db\Expression;
@@ -25,7 +25,7 @@ final class LuaScriptBuilderTest extends TestCase
     {
         yield 'string condition' => ['id = 1', NotSupportedException::class];
         yield 'unknown operator' => [['unknown', 'id', 1], Exception::class];
-        yield 'not with two operands' => [['not', ['id' => 1], ['id' => 2]], InvalidParamException::class];
+        yield 'not with two operands' => [['not', ['id' => 1], ['id' => 2]], InvalidArgumentException::class];
         yield 'between without upper bound' => [['between', 'id', 1], Exception::class];
         yield 'in without values' => [['in', 'id'], Exception::class];
         yield 'comparison without value' => [['>', 'id'], Exception::class];

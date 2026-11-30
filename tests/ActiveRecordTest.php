@@ -450,7 +450,7 @@ final class ActiveRecordTest extends TestCase
             }
         };
 
-        $this->expectException(\yii\base\InvalidParamException::class);
+        $this->expectException(\yii\base\InvalidArgumentException::class);
         $query->where(['id' => 1])->executeUnknownMode();
     }
 
