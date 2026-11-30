@@ -75,7 +75,7 @@ class CommandDecorator extends COMMAND
 
     public function parseResp3Response(mixed $data): mixed
     {
-        return $this->originalCommand->parseResp3Response($data);
+        return $data;
     }
 
     public function serializeCommand(): string

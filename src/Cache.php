@@ -10,7 +10,9 @@ declare(strict_types=1);
 
 namespace yii\redis;
 
-use Predis\Response\ServerException;
+use Predis\Connection\Cluster\PredisCluster;
+use Predis\Connection\Cluster\RedisCluster;
+use Predis\Connection\Replication\ReplicationInterface;
 use yii\db\Exception;
 use yii\di\Instance;
 
@@ -84,8 +86,8 @@ use yii\di\Instance;
  * ]
  * ~~~
  *
- * If you're using redis in cluster mode and want to use `MGET` and `MSET` effectively, you will need to supply a
- * [hash tag](https://redis.io/topics/cluster-spec#keys-hash-tags) to allocate cache keys to the same hash slot.
+ * In cluster mode, cache keys support [hash tags](https://redis.io/topics/cluster-spec#keys-hash-tags).
+ * Batch reads and writes run per key so they can span slots.
  *
  * ~~~
  * \Yii::$app->cache->multiSet([
@@ -139,9 +141,8 @@ class Cache extends \yii\caching\Cache
      */
     public array $replicas = [];
     /**
-     * @var bool|null force cluster mode, don't check on every request. If this is null, cluster mode will be checked
-     * once per request whenever the cache is accessed. To disable the check, set to true if cluster mode
-     * should be enabled, or false if it should be disabled.
+     * @var bool|null cluster mode override for custom connections. With null, a custom connection is
+     * probed once using CLUSTER INFO. Predis cluster connections are detected from their topology.
      * @since 2.0.11
      */
     public ?bool $forceClusterMode = false;
@@ -163,11 +164,6 @@ class Cache extends \yii\caching\Cache
      * @var bool remember if redis is in cluster mode for the whole request
      */
     private ?bool $_isCluster = null;
-    /**
-     * @var bool if hash tags were supplied for a MGET/MSET operation
-     */
-    private bool $_hashTagAvailable = false;
-
 
     /**
      * Initializes the redis Cache component.
@@ -224,7 +220,7 @@ class Cache extends \yii\caching\Cache
      */
     protected function getValues($keys): array
     {
-        if ($this->isCluster && !$this->_hashTagAvailable) {
+        if ($this->isCluster) {
             return parent::getValues($keys);
         }
 
@@ -234,8 +230,6 @@ class Cache extends \yii\caching\Cache
         foreach ($keys as $key) {
             $result[$key] = $response[$i++];
         }
-
-        $this->_hashTagAvailable = false;
 
         return $result;
     }
@@ -247,8 +241,6 @@ class Cache extends \yii\caching\Cache
             && $this->isCluster
             && preg_match('/^(.*)({.+})(.*)$/', $key, $matches) === 1
         ) {
-            $this->_hashTagAvailable = true;
-
             return parent::buildKey($matches[1] . $matches[3]) . $matches[2];
         }
 
@@ -278,7 +270,7 @@ class Cache extends \yii\caching\Cache
      */
     protected function setValues($data, $expire): array
     {
-        if ($this->isCluster && !$this->_hashTagAvailable) {
+        if ($this->isCluster) {
             $failedKeys = [];
             foreach ($data as $key => $value) {
                 if (!$this->setValue($key, $value, $expire)) {
@@ -316,21 +308,20 @@ class Cache extends \yii\caching\Cache
             }
         }
 
-        $this->_hashTagAvailable = false;
-
         return $failedKeys;
     }
 
     /**
-     * Returns `true` if the redis extension is forced to run in cluster mode through config or the redis command
-     * `CLUSTER INFO` executes successfully, `false` otherwise.
-     *
-     * Setting [[forceClusterMode]] to either `true` or `false` is preferred.
-     * @return bool whether redis is running in cluster mode or not
+     * Returns whether a cache connection uses cluster routing.
+     * Custom connections can use [[forceClusterMode]] or opt into a CLUSTER INFO probe.
      * @since 2.0.11
      */
     public function getIsCluster(): bool
     {
+        if ($this->isPredisCluster($this->getRedis()) || ($this->enableReplicas && $this->isPredisCluster($this->getReplica()))) {
+            return true;
+        }
+
         if ($this->forceClusterMode !== null) {
             return $this->forceClusterMode;
         }
@@ -340,7 +331,7 @@ class Cache extends \yii\caching\Cache
             try {
                 $this->getRedis()->executeCommand('CLUSTER INFO');
                 $this->_isCluster = true;
-            } catch (Exception | ServerException) {
+            } catch (Exception) {
                 // if redis is running without cluster support, this command results in:
                 // `ERR This instance has cluster support disabled`
                 // and [[Connection::executeCommand]] throws an exception
@@ -373,25 +364,61 @@ class Cache extends \yii\caching\Cache
         return (bool) $this->getRedis()->executeCommand('DEL', [$key]);
     }
 
-    /**
-     * @inheritdoc
-     */
+    /** @inheritdoc */
     protected function flushValues(): bool
     {
-        if ($this->shareDatabase) {
-            $cursor = 0;
-            do {
-                list($cursor, $keys) = $this->getRedis()->scan($cursor, 'MATCH', $this->keyPrefix . '*');
-                $cursor = (int) $cursor;
-                if (!empty($keys)) {
-                    $this->getRedis()->executeCommand('DEL', $keys);
+        $redis = $this->getRedis();
+        if (!$redis instanceof Connection) {
+            return $this->flushConnection($redis, $this->keyPrefix);
+        }
+
+        $client = $redis->getClient();
+        $connection = $client->getConnection();
+        $prefix = (string) $client->createCommand('GET', [$this->keyPrefix])->getArgument(0);
+        if ($connection instanceof RedisCluster || $connection instanceof PredisCluster) {
+            foreach ($connection as $node) {
+                if (!$this->flushConnection(new Connection(['parameters' => $node]), $prefix, true)) {
+                    return false;
                 }
-            } while ($cursor !== 0);
+            }
 
             return true;
         }
 
-        return (bool) $this->getRedis()->executeCommand('FLUSHDB');
+        if ($this->shareDatabase) {
+            $node = $connection instanceof ReplicationInterface ? $connection->getMaster() : $connection;
+
+            return $this->flushConnection(new Connection(['parameters' => $node]), $prefix);
+        }
+
+        return $this->flushConnection($redis, $prefix);
+    }
+
+    private function flushConnection(ConnectionInterface $redis, string $prefix, bool $cluster = false): bool
+    {
+        if (!$this->shareDatabase) {
+            return (bool) $redis->executeCommand('FLUSHDB');
+        }
+
+        $pattern = addcslashes($prefix, '\\*?[]') . '*';
+        $cursor = '0';
+        do {
+            [$cursor, $keys] = $redis->executeCommand('SCAN', [$cursor, 'MATCH', $pattern]);
+            if ($cluster) {
+                foreach ($keys as $key) {
+                    $redis->executeCommand('DEL', [$key]);
+                }
+            } elseif ($keys !== []) {
+                $redis->executeCommand('DEL', $keys);
+            }
+        } while ((string) $cursor !== '0');
+
+        return true;
+    }
+
+    private function isPredisCluster(ConnectionInterface $redis): bool
+    {
+        return $redis instanceof Connection && $redis->getIsCluster();
     }
 
     /**

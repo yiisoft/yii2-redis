@@ -12,6 +12,7 @@ namespace yii\redis;
 
 use Yii;
 use yii\base\InvalidConfigException;
+use yii\base\NotSupportedException;
 use yii\db\BaseActiveRecord;
 use yii\di\Instance;
 use yii\helpers\Inflector;
@@ -51,6 +52,14 @@ class ActiveRecord extends BaseActiveRecord
     public static function getDb(): ConnectionInterface
     {
         return Instance::ensure('redis', ConnectionInterface::class);
+    }
+
+    /** @internal */
+    public static function ensureSupportedConnection(ConnectionInterface $db): void
+    {
+        if ($db instanceof Connection && $db->getIsCluster()) {
+            throw new NotSupportedException('Redis ActiveRecord requires a single Redis primary.');
+        }
     }
 
     /**
@@ -110,6 +119,7 @@ class ActiveRecord extends BaseActiveRecord
             return false;
         }
         $db = static::getDb();
+        self::ensureSupportedConnection($db);
         $values = $this->getDirtyAttributes($attributes);
         $pk = [];
         foreach (static::primaryKey() as $key) {
@@ -174,6 +184,7 @@ class ActiveRecord extends BaseActiveRecord
             return 0;
         }
         $db = static::getDb();
+        self::ensureSupportedConnection($db);
         $n = 0;
         foreach (self::fetchPks($condition) as $pk) {
             $newPk = $pk;
@@ -245,6 +256,7 @@ class ActiveRecord extends BaseActiveRecord
             return 0;
         }
         $db = static::getDb();
+        self::ensureSupportedConnection($db);
         $n = 0;
         foreach (self::fetchPks($condition) as $pk) {
             $key = static::keyPrefix() . ':a:' . static::buildKey($pk);
@@ -279,6 +291,7 @@ class ActiveRecord extends BaseActiveRecord
         }
 
         $db = static::getDb();
+        self::ensureSupportedConnection($db);
         $attributeKeys = [];
         $db->executeCommand('MULTI');
         foreach ($pks as $pk) {
@@ -330,7 +343,7 @@ class ActiveRecord extends BaseActiveRecord
         }
 
         if (is_array($key)) {
-            if (count($key) == 1) {
+            if (count($key) === 1) {
                 return self::buildKey(reset($key));
             }
             ksort($key); // ensure order is always the same

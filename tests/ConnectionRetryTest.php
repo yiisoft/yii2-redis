@@ -10,14 +10,13 @@ declare(strict_types=1);
 
 namespace yiiunit\extensions\redis;
 
-use Predis\Connection\ConnectionException as PredisConnectionException;
-use Predis\Connection\Resource\Exception\StreamInitException;
 use Predis\Retry\Retry;
 use Predis\Retry\Strategy\EqualBackoff;
 use Predis\Retry\Strategy\ExponentialBackoff;
 use Predis\Retry\Strategy\NoBackoff;
 use yii\base\InvalidConfigException;
 use yii\redis\LuaScriptBuilder;
+use yii\redis\SocketException;
 use yii\redis\Connection;
 
 final class ConnectionRetryTest extends TestCase
@@ -39,7 +38,6 @@ final class ConnectionRetryTest extends TestCase
     {
         $databases = self::getParam('databases');
         $params = $databases['redis'] ?? [];
-        $params['parameters'] = 'tcp://' . $params['hostname'] . ':' . $params['port'];
         $params['options']['parameters']['retry'] = new Retry(
             new EqualBackoff(100),
             1
@@ -58,7 +56,6 @@ final class ConnectionRetryTest extends TestCase
     {
         $databases = self::getParam('databases');
         $params = $databases['redis'] ?? [];
-        $params['parameters'] = 'tcp://' . $params['hostname'] . ':' . $params['port'];
         $params['options']['parameters']['retry'] = new Retry(
             new ExponentialBackoff(100, 1000),
             1
@@ -77,7 +74,6 @@ final class ConnectionRetryTest extends TestCase
     {
         $databases = self::getParam('databases');
         $params = $databases['redis'] ?? [];
-        $params['parameters'] = 'tcp://' . $params['hostname'] . ':' . $params['port'];
         $params['options']['parameters']['retry'] = new Retry(
             new NoBackoff(),
             1
@@ -98,7 +94,6 @@ final class ConnectionRetryTest extends TestCase
 
         $databases = self::getParam('databases');
         $params = $databases['redis'] ?? [];
-        $params['parameters'] = 'tcp://' . $params['hostname'] . ':' . $params['port'];
         $params['options']['parameters']['retry'] = $retry;
 
         $db = new Connection($params);
@@ -127,7 +122,7 @@ final class ConnectionRetryTest extends TestCase
         $thrown = null;
         try {
             $db->executeCommand('GET', ['nonexistent_key']);
-        } catch (PredisConnectionException | StreamInitException $e) {
+        } catch (SocketException $e) {
             $thrown = $e;
         }
         $this->assertNotNull($thrown);
@@ -147,7 +142,7 @@ final class ConnectionRetryTest extends TestCase
         $start = microtime(true);
         try {
             $db->executeCommand('GET', ['test']);
-        } catch (PredisConnectionException | StreamInitException $e) {
+        } catch (SocketException $e) {
         }
         $elapsed = (microtime(true) - $start) * 1000;
 
@@ -168,7 +163,7 @@ final class ConnectionRetryTest extends TestCase
         $start = microtime(true);
         try {
             $db->executeCommand('GET', ['test']);
-        } catch (PredisConnectionException | StreamInitException $e) {
+        } catch (SocketException $e) {
         }
         $elapsed = (microtime(true) - $start) * 1000;
 
@@ -179,7 +174,6 @@ final class ConnectionRetryTest extends TestCase
     {
         $databases = self::getParam('databases');
         $params = $databases['redis'] ?? [];
-        $params['parameters'] = 'tcp://' . $params['hostname'] . ':' . $params['port'];
         $params['options']['parameters']['retry'] = new Retry(
             new EqualBackoff(100),
             1
@@ -203,7 +197,6 @@ final class ConnectionRetryTest extends TestCase
     {
         $databases = self::getParam('databases');
         $params = $databases['redis'] ?? [];
-        $params['parameters'] = 'tcp://' . $params['hostname'] . ':' . $params['port'];
         $params['options']['parameters']['retry'] = new Retry(
             new EqualBackoff(100),
             1

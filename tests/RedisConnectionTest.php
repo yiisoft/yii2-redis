@@ -25,20 +25,18 @@ final class RedisConnectionTest extends TestCase
     public function testConnect(): void
     {
         $db = $this->getConnection(false);
-        $database = $db->database;
         $db->open();
         $this->assertTrue($db->ping());
         $db->set('YIITESTKEY', 'YIITESTVALUE');
         $db->close();
 
         $db = $this->getConnection(false);
-        $db->database = $database;
         $db->open();
         $this->assertEquals('YIITESTVALUE', $db->get('YIITESTKEY'));
         $db->close();
 
         $db = $this->getConnection(false);
-        $db->database = 1;
+        $db->select(1);
         $db->open();
         $this->assertNull($db->get('YIITESTKEY'));
         $db->close();
@@ -98,13 +96,14 @@ final class RedisConnectionTest extends TestCase
         $this->assertTrue($db2->ping());
     }
 
-    public function testLegacyConnectionConfiguration(): void
+    public function testAfterOpenSeesAConnectedClient(): void
     {
-        $db = new Connection(['hostname' => '::1']);
-        $this->assertSame('tcp://[::1]:6379', $db->getConnectionString());
-        $this->assertSame('redis', $db->getDriverName());
-        $db->unixSocket = '/run/redis/redis.sock';
-        $this->assertSame('unix:///run/redis/redis.sock', $db->getConnectionString());
+        $db = $this->getConnection(false);
+        $db->on(Connection::EVENT_AFTER_OPEN, static function () use ($db): void {
+            self::assertTrue($db->getIsActive());
+        });
+        $db->open();
+        $db->close();
     }
 
     public function testServerErrorsPreserveTheirCause(): void
@@ -121,12 +120,12 @@ final class RedisConnectionTest extends TestCase
         }
     }
 
-    public function testExplicitPredisConfigurationPreservesServerExceptions(): void
+    public function testRedisErrorsAreExceptionsEvenWhenPredisReturnsErrors(): void
     {
-        $configured = $this->getConnection(false);
-        $db = new Connection(['parameters' => $configured->getConnectionString()]);
+        $db = $this->getConnection(false);
+        $db->options = ['exceptions' => false];
 
-        $this->expectException(\Predis\Response\ServerException::class);
+        $this->expectException(Exception::class);
         $db->executeCommand('GET');
     }
 
@@ -134,7 +133,7 @@ final class RedisConnectionTest extends TestCase
     {
         $configured = $this->getConnection(false);
         $db = new Connection([
-            'parameters' => $configured->getConnectionString(),
+            'parameters' => $configured->parameters,
             'options' => ['prefix' => 'predis:'],
         ]);
         $this->assertTrue($db->set('key', 'value'));
@@ -154,11 +153,11 @@ final class RedisConnectionTest extends TestCase
     public function testDisconnectedSocketIsRetried(): void
     {
         $db = $this->getConnection(false);
-        $db->retries = 1;
+        $db->options = ['parameters' => ['retry' => new \Predis\Retry\Retry(new \Predis\Retry\Strategy\NoBackoff(), 1)]];
 
         $id = $db->executeCommand('CLIENT ID');
         $other = $this->getConnection(false);
-        $this->assertSame('1', $other->executeCommand('CLIENT KILL', ['ID', $id]));
+        $this->assertSame(1, $other->executeCommand('CLIENT KILL', ['ID', $id]));
         $other->close();
         $this->assertTrue($db->ping());
         $db->close();
@@ -169,7 +168,7 @@ final class RedisConnectionTest extends TestCase
         $db = $this->getConnection(false);
         $id = $db->executeCommand('CLIENT ID');
         $other = $this->getConnection(false);
-        $this->assertSame('1', $other->executeCommand('CLIENT KILL', ['ID', $id]));
+        $this->assertSame(1, $other->executeCommand('CLIENT KILL', ['ID', $id]));
         $other->close();
 
         $this->expectException(SocketException::class);

@@ -227,6 +227,8 @@ class ActiveQuery extends Component implements ActiveQueryInterface
                 $db = $modelClass::getDb();
             }
 
+            ActiveRecord::ensureSupportedConnection($db);
+
             return $db->executeCommand('LLEN', [$modelClass::keyPrefix()]);
         }
 
@@ -390,6 +392,8 @@ class ActiveQuery extends Component implements ActiveQueryInterface
             $db = $modelClass::getDb();
         }
 
+        ActiveRecord::ensureSupportedConnection($db);
+
         // find by primary key if possible. This is much faster than scanning all records
         if (
             is_array($this->where)
@@ -405,7 +409,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
         $builder = is_callable([$db, 'getLuaScriptBuilder']) ? $db->getLuaScriptBuilder() : new LuaScriptBuilder();
         $script = $builder->$method($this, $columnName);
 
-        return $db->executeCommand('EVAL', [$script, 0]);
+        return $db->executeCommand('EVAL', [$script, 1, $modelClass::keyPrefix()]);
     }
 
     /** Returns the offset used by Redis queries. */
@@ -489,6 +493,14 @@ class ActiveQuery extends Component implements ActiveQueryInterface
             if (++$i > $start && ($limit === null || $i <= $start + $limit)) {
                 $key = $modelClass::keyPrefix() . ':a:' . $modelClass::buildKey($pk);
                 $result = $db->executeCommand('HGETALL', [$key]);
+                if (is_array($result) && !array_is_list($result)) {
+                    $fields = [];
+                    foreach ($result as $field => $value) {
+                        $fields[] = (string) $field;
+                        $fields[] = $value;
+                    }
+                    $result = $fields;
+                }
                 if (!empty($result)) {
                     $data[] = $result;
                     if ($needSort) {

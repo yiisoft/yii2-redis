@@ -52,6 +52,8 @@ The general usage of redis ActiveRecord is very similar to the database ActiveRe
 [guide](https://www.yiiframework.com/doc/guide/2.0/en/db-active-record).
 It supports the same interface and features except the following limitations:
 
+- ActiveRecord requires a single Redis primary, optionally discovered through Sentinel.
+
 - As redis does not support SQL the query API is limited to the following methods:
   `where()`, `limit()`, `offset()`, `orderBy()` and `indexBy()`.
 - `via`-relations can not be defined via a table as there are not tables in redis. You can only define relations via other records.

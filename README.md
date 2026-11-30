@@ -12,7 +12,7 @@ This extension provides [Redis](https://redis.io/) key-value store support for t
 It provides `Cache`, `Mutex`, and `Session` handlers, as well as an `ActiveRecord` implementation that allows
 you to store and query structured data in a familiar way.
 
-The extension uses Predis for all connections and supports Redis Cluster, Redis Sentinel, and [Valkey](https://valkey.io/).
+The extension uses Predis for all connections and supports Redis Sentinel and [Valkey](https://valkey.io/). Cache, Session, and Mutex can also use Redis Cluster.
 See the [connection configuration guide](docs/guide/installation.md#configuration) for setup instructions.
 
 [![Latest Stable Version](https://img.shields.io/packagist/v/yiisoft/yii2-redis.svg?style=for-the-badge&label=Stable&logo=packagist)](https://packagist.org/packages/yiisoft/yii2-redis)

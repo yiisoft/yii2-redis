@@ -22,11 +22,22 @@ Upgrade from 3.0.0
   `yii\redis\Connection` in configuration and imports. Keep the existing `parameters` and `options`.
   Use `getClient()` for direct access to Predis and see the [connection configuration guide](docs/guide/installation.md#configuration)
   for Redis Cluster and Redis Sentinel.
-* When migrating from the traditional Yii connection settings to `parameters`, check code that
-  compares command replies by type. For example, `INCR` returns a PHP integer with `parameters` and
-  a string with the traditional settings.
-* TLS stream options can be supplied through `parameters['ssl']`. For additional
-  stream configuration, configure a Predis connection factory.
+* Move standalone connection settings into `parameters`. Use `host` for `hostname`, and
+  move `port`, `username`, `password` and `database` directly. For `unixSocket`, use
+  `scheme => 'unix'` and `path`. For `useSSL`, use `scheme => 'tls'` and move TLS options
+  from `contextOptions['ssl']` to `parameters['ssl']`. Custom stream settings require a
+  Predis connection factory. Replace `socketClientFlags` with `async_connect` and `persistent`,
+  `connectionTimeout` with `timeout`, and `dataTimeout` with `read_write_timeout`.
+  Replace `retries` and `retryInterval` with a Predis `Retry` in `parameters['retry']` or
+  `options['parameters']['retry']`.
+* Remove uses of `connectionString`, `driverName`, and `redisCommands`. Read node metadata
+  via `getClient()->getConnection()` and register custom commands through Predis or invoke them
+  explicitly through `executeCommand()`.
+* Redis integer replies are PHP integers. `executeCommand()` throws Yii's `SocketException` for
+  connection failures and `yii\db\Exception` for Redis error replies, including when
+  the underlying Predis client is configured with `exceptions => false`.
+* `open()` establishes a connection before emitting `EVENT_AFTER_OPEN`. The Cache component
+  detects Predis clusters automatically. `forceClusterMode` is only needed for custom connections.
 
 Upgrade from 2.1.0
 ------------------

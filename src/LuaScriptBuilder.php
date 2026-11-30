@@ -31,10 +31,7 @@ class LuaScriptBuilder extends BaseObject
      */
     public function buildAll(ActiveQuery $query): string
     {
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=n+1 pks[n]=redis.call('HGETALL',$key .. pk)", 'pks');
+        return $this->build($query, "n=n+1 pks[n]=redis.call('HGETALL',key .. ':a:' .. pk)", 'pks');
     }
 
     /**
@@ -44,10 +41,7 @@ class LuaScriptBuilder extends BaseObject
      */
     public function buildOne(ActiveQuery $query): string
     {
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "do return redis.call('HGETALL',$key .. pk) end", 'pks');
+        return $this->build($query, "do return redis.call('HGETALL',key .. ':a:' .. pk) end", 'pks');
     }
 
     /**
@@ -59,10 +53,7 @@ class LuaScriptBuilder extends BaseObject
     public function buildColumn(ActiveQuery $query, string $column): string
     {
         // TODO add support for indexBy
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=n+1 pks[n]=redis.call('HGET',$key .. pk," . $this->quoteValue($column) . ')', 'pks');
+        return $this->build($query, "n=n+1 pks[n]=redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ')', 'pks');
     }
 
     /**
@@ -83,10 +74,7 @@ class LuaScriptBuilder extends BaseObject
      */
     public function buildSum(ActiveQuery $query, string $column): string
     {
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=n+redis.call('HGET',$key .. pk," . $this->quoteValue($column) . ')', 'n');
+        return $this->build($query, "n=n+redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ')', 'n');
     }
 
     /**
@@ -97,10 +85,7 @@ class LuaScriptBuilder extends BaseObject
      */
     public function buildAverage(ActiveQuery $query, string $column): string
     {
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=n+1 if v==nil then v=0 end v=v+redis.call('HGET',$key .. pk," . $this->quoteValue($column) . ')', 'v/n');
+        return $this->build($query, "n=n+1 if v==nil then v=0 end v=v+redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ')', 'v/n');
     }
 
     /**
@@ -111,10 +96,7 @@ class LuaScriptBuilder extends BaseObject
      */
     public function buildMin(ActiveQuery $query, string $column): string
     {
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=redis.call('HGET',$key .. pk," . $this->quoteValue($column) . ') if v==nil or n<v then v=n end', 'v');
+        return $this->build($query, "n=redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ') if v==nil or n<v then v=n end', 'v');
     }
 
     /**
@@ -125,10 +107,7 @@ class LuaScriptBuilder extends BaseObject
      */
     public function buildMax(ActiveQuery $query, string $column): string
     {
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix() . ':a:');
-
-        return $this->build($query, "n=redis.call('HGET',$key .. pk," . $this->quoteValue($column) . ') if v==nil or n>v then v=n end', 'v');
+        return $this->build($query, "n=redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ') if v==nil or n>v then v=n end', 'v');
     }
 
     /**
@@ -150,8 +129,7 @@ class LuaScriptBuilder extends BaseObject
         $start = $query->getOffsetValue();
         $limit = $query->getLimitValue();
         $limitCondition = 'i>' . $start . ($limit === null ? '' : ' and i<=' . ($start + $limit));
-        $modelClass = $query->modelClass;
-        $key = $this->quoteValue($modelClass::keyPrefix());
+        $key = 'KEYS[1]';
         $loadColumnValues = '';
         foreach ($columns as $column => $alias) {
             $loadColumnValues .= "local $alias=redis.call('HGET',$key .. ':a:' .. pk, " . $this->quoteValue($column) . ")\n";
@@ -212,7 +190,7 @@ EOF;
      * `NaN`, switches that fallback to alphabetical order. Equal scores are ordered by
      * the key, matching `SORT`.
      *
-     * @param string $key quoted key prefix literal
+     * @param string $key Lua expression for the key of the primary-key list
      * @param string $orderColumn attribute used for sorting
      * @param string $orderType `ASC` or `DESC`
      * @return string

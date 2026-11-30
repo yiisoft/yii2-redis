@@ -19,7 +19,6 @@
     ],
     "require": {
         "php": ">=8.3",
-        "ext-openssl": "*",
         "yiisoft/yii2": "~2.0.55",
         "predis/predis": "^3.8"
     },

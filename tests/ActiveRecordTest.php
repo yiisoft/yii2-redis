@@ -32,6 +32,29 @@ final class ActiveRecordTest extends TestCase
 {
     use ActiveRecordTestTrait;
 
+    public function testPrefixedKeysAreUsedForBothQueryPaths(): void
+    {
+        $db = $this->getConnection(false);
+        $db->options = ['prefix' => 'yii:test:record:'];
+        $previous = ActiveRecord::$db;
+        ActiveRecord::$db = $db;
+
+        $id = 'prefixed-test';
+        try {
+            $customer = new Customer(['id' => $id, 'name' => 'Prefixed']);
+            self::assertTrue($customer->insert(false));
+            self::assertSame('Prefixed', Customer::findOne($id)?->name);
+            $match = Customer::find()->where(['name' => 'Prefixed'])->one();
+            self::assertInstanceOf(Customer::class, $match);
+            self::assertSame('Prefixed', $match->name);
+            self::assertSame(1, (int) Customer::find()->where(['name' => 'Prefixed'])->count());
+        } finally {
+            $db->del(Customer::keyPrefix(), Customer::keyPrefix() . ':a:' . Customer::buildKey($id));
+            $db->close();
+            ActiveRecord::$db = $previous;
+        }
+    }
+
     /** @return class-string<Customer> */
     public function getCustomerClass(): string
     {
@@ -136,11 +159,11 @@ final class ActiveRecordTest extends TestCase
     {
         [$master, $replica] = $this->openOrderReplica();
         $restricted = new Connection([
-            'hostname' => 'redis-order-replica',
-            'port' => 6379,
-            'database' => null,
-            'username' => 'order-sort',
-            'password' => 'order-sort',
+            'parameters' => [
+                'host' => 'redis-order-replica',
+                'username' => 'order-sort',
+                'password' => 'order-sort',
+            ],
         ]);
         $previous = ActiveRecord::$db;
         ActiveRecord::$db = $master;
@@ -202,14 +225,10 @@ final class ActiveRecordTest extends TestCase
     private function openOrderReplica(): array
     {
         $master = new Connection([
-            'hostname' => 'redis-order-master',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => 'tcp://redis-order-master:6379',
         ]);
         $replica = new Connection([
-            'hostname' => 'redis-order-replica',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => 'tcp://redis-order-replica:6379',
         ]);
 
         try {

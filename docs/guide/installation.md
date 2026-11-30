@@ -4,7 +4,7 @@ Installation
 ## Requirements
 
 This extension requires PHP 8.3 or later and installs Predis through Composer.
-Redis version 3.0 or later is required for all components to work properly.
+Redis version 3.0 or later is required. TLS connections also require the PHP OpenSSL extension.
 
 ## Composer
 
@@ -17,7 +17,7 @@ php composer.phar require --prefer-dist yiisoft/yii2-redis
 Alternatively, you may directly add this package to the `require` section of your `composer.json`…
 
 ```json
-"yiisoft/yii2-redis": "~2.1.0"
+"yiisoft/yii2-redis": "^3.0"
 ```
 
 …and then run `php composer.phar update`.
@@ -108,6 +108,9 @@ return [
 
 Pass the seed nodes in `parameters` and set `options['cluster']` to `redis`. Predis handles slot routing and redirects.
 Commands and Lua scripts that operate on multiple keys must follow the cluster hash slot rules.
+Cache batches work across slots by issuing per-key commands. Session and Mutex support Cluster.
+Redis ActiveRecord requires a single Redis primary, which can be discovered through Sentinel.
+Its Lua queries and multi-key writes rely on the model's keys being available on the same server.
 
 ```php
 return [

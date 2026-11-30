@@ -2,7 +2,7 @@
 <?php
 
 /*
- * Updates Redis command annotations and the list of magic command methods.
+ * Updates Redis command annotations.
  */
 
 use yii\helpers\Inflector;
@@ -41,13 +41,6 @@ if ($commands === []) {
     Console::stderr("No Redis commands found.\n");
     exit(1);
 }
-
-$commandArray = [];
-foreach($commands as $name => $info) {
-    $name = strtoupper($name);
-    $commandArray[] = "        '$name', // " . $info['descr'];
-}
-print_r($commandArray);
 
 // command args that are hard to transform into php automatically
 $specialArgs = [
@@ -98,7 +91,7 @@ foreach($commands as $name => $info) {
 }
 print_r($methods);
 
-if (!Console::confirm('Update the Redis command annotations and command list?')) {
+if (!Console::confirm('Update the Redis command annotations?')) {
     exit(1);
 }
 
@@ -106,10 +99,6 @@ $replacements = [
     __DIR__ . '/../src/ConnectionInterface.php' => [
         '~( \* @method.*?\n)+~si',
         implode("\n", $methods) . "\n",
-    ],
-    __DIR__ . '/../src/Connection.php' => [
-        '~\$redisCommands = \[.+?\];~si',
-        '$redisCommands = [' . "\n" . implode("\n", $commandArray) . "\n    ];",
     ],
 ];
 
