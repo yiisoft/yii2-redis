@@ -53,6 +53,24 @@ final class RedisCacheTest extends TestCase
         }
     }
 
+    public function testBatchKeepsHashTagsAndSupportsUntaggedKeys(): void
+    {
+        $values = ['first{shared}' => 'a', 'second{shared}' => 'b', 'third' => 'c'];
+        self::assertSame([], $this->cache->multiSet($values, 30));
+        self::assertSame($values, $this->cache->multiGet(array_keys($values)));
+        self::assertStringEndsWith('{shared}', $this->cache->buildKey('first{shared}'));
+    }
+
+    public function testBatchReportsFailedKey(): void
+    {
+        $redis = $this->createMock(Connection::class);
+        $redis->method('getIsCluster')->willReturn(true);
+        $redis->expects(self::exactly(2))->method('executeCommand')->with('SET')->willReturn(false, true);
+
+        $cache = new Cache(['redis' => $redis, 'keyPrefix' => '']);
+        self::assertSame(['first'], $cache->multiSet(['first' => 'a', 'second' => 'b']));
+    }
+
     public function testFlushVisitsAllPrimaries(): void
     {
         $values = ['first{a}' => 'a', 'second{b}' => 'b', 'third{c}' => 'c'];

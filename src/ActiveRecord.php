@@ -68,7 +68,7 @@ class ActiveRecord extends BaseActiveRecord
      */
     public static function find(): ActiveQuery
     {
-        return Yii::createObject(ActiveQuery::class, [get_called_class()]);
+        return Yii::createObject(ActiveQuery::class, [static::class]);
     }
 
     /**
@@ -103,7 +103,7 @@ class ActiveRecord extends BaseActiveRecord
      */
     public static function keyPrefix(): string
     {
-        return Inflector::camel2id(StringHelper::basename(get_called_class()), '_');
+        return Inflector::camel2id(StringHelper::basename(static::class), '_');
     }
 
     /**
@@ -210,7 +210,7 @@ class ActiveRecord extends BaseActiveRecord
             $newPk = static::buildKey($newPk);
             $newKey = static::keyPrefix() . ':a:' . $newPk;
             // rename index if pk changed
-            if ($newPk != $pk) {
+            if ($newPk !== $pk) {
                 $db->executeCommand('MULTI');
                 if (count($setArgs) > 1) {
                     $db->executeCommand('HMSET', $setArgs);

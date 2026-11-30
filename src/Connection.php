@@ -71,7 +71,7 @@ class Connection extends Component implements ConnectionInterface
     /**
      * @event Event an event that is triggered after a DB connection is established
      */
-    public const EVENT_AFTER_OPEN = 'afterOpen';
+    public const string EVENT_AFTER_OPEN = 'afterOpen';
 
     /** @return list<string> */
     public function __sleep(): array
@@ -163,7 +163,7 @@ class Connection extends Component implements ConnectionInterface
         $arguments = array_merge($parts, $params);
 
         return $client->getCommandFactory()->supports($command)
-            ? new CommandDecorator($client->createCommand($command, $arguments))
+            ? $client->createCommand($command, $arguments)
             : new RawCommand($command, $arguments);
     }
 

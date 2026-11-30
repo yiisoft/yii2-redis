@@ -141,7 +141,7 @@ class Session extends \yii\web\Session
      * @return bool whether a session with the given ID exists in redis
      * @since 2.1.3
      */
-    public function sessionIdExists($id): bool
+    public function sessionIdExists(string $id): bool
     {
         return (bool) $this->getRedis()->exists($this->calculateKey($id));
     }

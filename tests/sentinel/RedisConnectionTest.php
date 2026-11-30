@@ -119,7 +119,7 @@ final class RedisConnectionTest extends TestCase
 
 
     /**
-     * @return list<array{members: list<array{string, int}>, cases: list<array{string, string, ?string, ?string, ?int, ?int, list<string|int>}>}>
+     * @return list<array{members: list<array{string, int}>, cases: list<array{string, string, ?string, ?string, ?int, ?int, array<int|string, string>}>}>
      */
     public static function zRangeByScoreData(): array
     {
@@ -138,9 +138,9 @@ final class RedisConnectionTest extends TestCase
 
                     // with scores, but no limit
                     ['0', '(1', 'WITHSCORES', null, null, null, []],
-                    ['1', '(2', 'WITHSCORES', null, null, null, ['foo', 1]],
-                    ['2', '(3', 'WITHSCORES', null, null, null, ['bar', 2]],
-                    ['(0', '2', 'WITHSCORES', null, null, null, ['foo', 1, 'bar', 2]],
+                    ['1', '(2', 'WITHSCORES', null, null, null, ['foo' => '1']],
+                    ['2', '(3', 'WITHSCORES', null, null, null, ['bar' => '2']],
+                    ['(0', '2', 'WITHSCORES', null, null, null, ['foo' => '1', 'bar' => '2']],
 
                     // with limit, but no scores
                     ['0', '(1', null, 'LIMIT', 0, 1, []],
@@ -150,9 +150,9 @@ final class RedisConnectionTest extends TestCase
 
                     // with both scores and limit
                     ['0', '(1', 'WITHSCORES', 'LIMIT', 0, 1, []],
-                    ['1', '(2', 'WITHSCORES', 'LIMIT', 0, 1, ['foo', 1]],
-                    ['2', '(3', 'WITHSCORES', 'LIMIT', 0, 1, ['bar', 2]],
-                    ['(0', '2', 'WITHSCORES', 'LIMIT', 0, 1, ['foo', 1]],
+                    ['1', '(2', 'WITHSCORES', 'LIMIT', 0, 1, ['foo' => '1']],
+                    ['2', '(3', 'WITHSCORES', 'LIMIT', 0, 1, ['bar' => '2']],
+                    ['(0', '2', 'WITHSCORES', 'LIMIT', 0, 1, ['foo' => '1']],
                 ],
             ],
         ];
@@ -160,7 +160,7 @@ final class RedisConnectionTest extends TestCase
 
     /**
      * @param list<array{string, int}> $members
-     * @param list<array{string, string, ?string, ?string, ?int, ?int, list<string|int>}> $cases
+     * @param list<array{string, string, ?string, ?string, ?int, ?int, array<int|string, string>}> $cases
      * @throws InvalidConfigException
      */
     #[DataProvider('zRangeByScoreData')]
@@ -185,11 +185,7 @@ final class RedisConnectionTest extends TestCase
             } else {
                 $rows = $redis->zrangebyscore($set, $min, $max);
             }
-            $this->assertIsArray($rows);
-            $this->assertSameSize($expectedRows, $rows);
-            for ($i = 0, $iMax = count($expectedRows); $i < $iMax; $i++) {
-                $this->assertEquals($expectedRows[$i], $rows[$i]);
-            }
+            self::assertSame($expectedRows, $rows);
         }
     }
 

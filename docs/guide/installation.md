@@ -72,6 +72,28 @@ return [
 ];
 ```
 
+### Redis replication
+
+Set `options['replication']` to `predis` when you know the primary and replica addresses.
+Set the primary endpoint's `role` to `master`. Predis can route read commands to a replica
+and switches to the primary when it encounters a write. To use this configuration only
+for caching, define a separate connection and reference it from `Cache::$redis`.
+
+```php
+'redisCache' => [
+    'class' => yii\redis\Connection::class,
+    'parameters' => [
+        'tcp://redis-primary:6379?role=master',
+        'tcp://redis-replica:6379?role=slave',
+    ],
+    'options' => ['replication' => 'predis'],
+],
+'cache' => [
+    'class' => yii\redis\Cache::class,
+    'redis' => 'redisCache',
+],
+```
+
 ### Redis Sentinel
 
 List the Sentinel endpoints in `parameters` and set `options['service']` to the monitored primary name.

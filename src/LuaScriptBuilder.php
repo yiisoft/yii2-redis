@@ -265,7 +265,7 @@ EOF;
 
     /**
      * Adds a column to the list of columns to retrieve and creates an alias
-     * @param string $column the column name to add
+     * @param string|int $column the column name to add
      * @param array<array-key, string> $columns list of columns given by reference
      * @return string the alias generated for the column name
      */
@@ -378,7 +378,7 @@ EOF;
      */
     private function buildNotCondition(string $operator, array $operands, array &$params): string
     {
-        if (count($operands) != 1) {
+        if (count($operands) !== 1) {
             throw new InvalidArgumentException("Operator '$operator' requires exactly one operand.");
         }
 
@@ -422,7 +422,7 @@ EOF;
             throw new Exception("Operator '$operator' requires three operands.");
         }
 
-        list($column, $value1, $value2) = $operands;
+        [$column, $value1, $value2] = $operands;
 
         $value1 = $this->quoteValue($value1);
         $value2 = $this->quoteValue($value2);
@@ -442,7 +442,7 @@ EOF;
             throw new Exception("Operator '$operator' requires two operands.");
         }
 
-        list($column, $values) = $operands;
+        [$column, $values] = $operands;
 
         $values = (array) $values;
 
@@ -461,7 +461,7 @@ EOF;
         $parts = [];
         foreach ($values as $value) {
             if (is_array($value)) {
-                $value = isset($value[$column]) ? $value[$column] : null;
+                $value = $value[$column] ?? null;
             }
             if ($value === null) {
                 $parts[] = "redis.call('HEXISTS',key .. ':a:' .. pk, " . $this->quoteValue($column) . ')==0';

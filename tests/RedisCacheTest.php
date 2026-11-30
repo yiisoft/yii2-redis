@@ -134,59 +134,30 @@ final class RedisCacheTest extends AbstractCacheTestCase
         $this->assertSame($cache->get($key), $data);
     }
 
-    public function testReplica(): void
+    public function testPredisRoutesCacheReadsToReplicaAndWritesToPrimary(): void
     {
-        $this->resetCacheInstance();
+        $redis = new Connection([
+            'parameters' => [
+                'tcp://redis-order-master:6379?role=master',
+                'tcp://redis-order-replica:6379?role=slave',
+            ],
+            'options' => ['replication' => 'predis'],
+        ]);
+        $cache = new Cache(['redis' => $redis, 'keyPrefix' => 'cache:replication:']);
 
-        $cache = $this->getCacheInstance();
-        $cache->enableReplicas = true;
+        try {
+            $replication = $redis->getClient()->getConnection();
+            self::assertInstanceOf(\Predis\Connection\Replication\MasterSlaveReplication::class, $replication);
 
-        $key = 'replica-1';
-        $value = 'replica';
-
-        //No Replica listed
-        $this->assertFalse($cache->get($key));
-        $cache->set($key, $value);
-        $this->assertSame($cache->get($key), $value);
-
-        $databases = TestCase::getParam('databases');
-        $redis = isset($databases['redis']) ? $databases['redis'] : null;
-
-        //One Replica listed
-        $this->resetCacheInstance();
-        $cache = $this->getCacheInstance();
-        $cache->enableReplicas = true;
-        $cache->replicas = [
-            $redis ?? [],
-        ];
-        $this->assertFalse($cache->get($key));
-        $cache->set($key, $value);
-        $this->assertSame($cache->get($key), $value);
-
-        //Multiple Replicas listed
-        $this->resetCacheInstance();
-        $cache = $this->getCacheInstance();
-        $cache->enableReplicas = true;
-
-        $cache->replicas = [
-            $redis ?? [],
-            $redis ?? [],
-        ];
-        $this->assertFalse($cache->get($key));
-        $cache->set($key, $value);
-        $this->assertSame($cache->get($key), $value);
-
-        //invalid config
-        $this->resetCacheInstance();
-        $cache = $this->getCacheInstance();
-        $cache->enableReplicas = true;
-
-        $cache->replicas = ['redis'];
-        $this->assertFalse($cache->get($key));
-        $cache->set($key, $value);
-        $this->assertSame($cache->get($key), $value);
-
-        $this->resetCacheInstance();
+            self::assertFalse($cache->get('missing'));
+            self::assertSame('redis-order-replica', $replication->getCurrent()->getParameters()->host);
+            self::assertTrue($cache->set('key', 'value'));
+            self::assertSame('redis-order-master', $replication->getCurrent()->getParameters()->host);
+            self::assertSame('value', $cache->get('key'));
+        } finally {
+            $cache->delete('key');
+            $redis->close();
+        }
     }
 
     public function testFlushUsesCustomConnection(): void
@@ -223,49 +194,9 @@ final class RedisCacheTest extends AbstractCacheTestCase
         }
     }
 
-    public function testClusterModeFallsBackToIndividualKeysWithoutHashTags(): void
-    {
-        $cache = $this->getCacheInstance();
-        $cache->forceClusterMode = true;
-        self::assertSame([], $cache->multiSet(['first' => 'a', 'second' => 'b']));
-        self::assertSame(['first' => 'a', 'second' => 'b'], $cache->multiGet(['first', 'second']));
-    }
-
-    public function testClusterModeUsesSharedHashTag(): void
-    {
-        $cache = $this->getCacheInstance();
-        $cache->forceClusterMode = true;
-        $values = ['first{shared}' => 'a', 'second{shared}' => 'b'];
-        self::assertSame([], $cache->multiSet($values, 30));
-        self::assertSame($values, $cache->multiGet(array_keys($values)));
-        self::assertStringEndsWith('{shared}', $cache->buildKey('first{shared}'));
-    }
-
     public function testClusterDetectionOnStandaloneServer(): void
     {
-        $cache = $this->getCacheInstance();
-        $cache->forceClusterMode = null;
-        self::assertFalse($cache->getIsCluster());
-        self::assertFalse($cache->getIsCluster());
-    }
-
-    public function testClusterDetectionRecognizesAClusterServerResponse(): void
-    {
-        $redis = $this->createMock(ConnectionInterface::class);
-        $redis->expects(self::once())->method('executeCommand')->with('CLUSTER INFO')->willReturn("cluster_state:ok\r\n");
-        $cache = new Cache(['redis' => $redis, 'forceClusterMode' => null]);
-
-        self::assertTrue($cache->getIsCluster());
-        self::assertTrue($cache->getIsCluster());
-    }
-
-    public function testClusterFallbackReportsAKeyWhenSetFails(): void
-    {
-        $redis = $this->createMock(ConnectionInterface::class);
-        $redis->expects(self::exactly(2))->method('executeCommand')->with('SET')->willReturn(false, true);
-
-        $cache = new Cache(['redis' => $redis, 'forceClusterMode' => true, 'keyPrefix' => '']);
-        self::assertSame(['first'], $cache->multiSet(['first' => 'a', 'second' => 'b']));
+        self::assertFalse($this->getCacheInstance()->getIsCluster());
     }
 
     public function testMultiSetReportsTheKeyWhenExpiryFails(): void

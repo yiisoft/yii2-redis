@@ -36,8 +36,15 @@ Upgrade from 3.0.0
 * Redis integer replies are PHP integers. `executeCommand()` throws Yii's `SocketException` for
   connection failures and `yii\db\Exception` for Redis error replies, including when
   the underlying Predis client is configured with `exceptions => false`.
-* `open()` establishes a connection before emitting `EVENT_AFTER_OPEN`. The Cache component
-  detects Predis clusters automatically. `forceClusterMode` is only needed for custom connections.
+* `open()` establishes a connection before emitting `EVENT_AFTER_OPEN`.
+* Remove `enableReplicas`, `replicas`, and `forceClusterMode` from Cache configuration. Move
+  the primary and replica endpoints to a Predis connection, and point `Cache::$redis` to it.
+  Configure `options['replication']` as `predis` for static endpoints or use Sentinel.
+  Cache detects clusters from the Predis connection topology.
+* For registered commands, responses follow the Predis command parsers. For example,
+  `HGETALL` returns a field-to-value map and RESP2 `ZRANGEBYSCORE ... WITHSCORES` returns
+  a member-to-score map. `CLIENT LIST` returns a list of client records.
+  Yii normalizes status replies and throws its own exceptions.
 
 Upgrade from 2.1.0
 ------------------
