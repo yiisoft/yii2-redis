@@ -71,6 +71,8 @@ use yii\db\QueryTrait;
  * This methods may only be called in a relational context. Same is true for [[inverseOf()]], which
  * marks a relation as inverse of another relation.
  *
+ * @property-read int $offsetValue
+ * @property-read ?int $limitValue
  * @author Carsten Brandt <mail@cebe.cc>
  * @since 2.0
  *

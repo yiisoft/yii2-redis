@@ -63,6 +63,7 @@ use yii\helpers\Inflector;
  * @property-read Client $client
  * @property-read bool $isActive Whether the DB connection is established.
  * @property-read LuaScriptBuilder $luaScriptBuilder
+ * @property-read bool $isCluster
  *
  */
 class Connection extends Component implements ConnectionInterface

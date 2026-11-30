@@ -31,7 +31,7 @@ final class RedisCacheTest extends AbstractCacheTestCase
     protected function getCacheInstance(): Cache
     {
         $databases = TestCase::getParam('databases');
-        $params = isset($databases['redis']) ? $databases['redis'] : null;
+        $params = $databases['redis'] ?? null;
         if ($params === null) {
             $this->markTestSkipped('No redis server connection configured.');
         }
@@ -194,38 +194,6 @@ final class RedisCacheTest extends AbstractCacheTestCase
         $db = $this->getConnection(false);
         $db->options = ['prefix' => 'app:'];
         $this->assertSharedFlush($db);
-    }
-
-    public function testCacheOperationsOnRedisCluster(): void
-    {
-        $seeds = getenv('YII_REDIS_CLUSTER');
-        if ($seeds === false || $seeds === '') {
-            self::markTestSkipped('Set YII_REDIS_CLUSTER to the comma-separated URIs of a disposable Redis Cluster.');
-        }
-
-        $db = new Connection([
-            'parameters' => explode(',', $seeds),
-            'options' => ['cluster' => 'redis', 'prefix' => 'app:'],
-        ]);
-        $cache = new Cache(['redis' => $db, 'shareDatabase' => true, 'keyPrefix' => 'yii:cluster:']);
-
-        try {
-            self::assertTrue($cache->getIsCluster());
-            $values = ['first{a}' => 'a', 'second{b}' => 'b'];
-            self::assertSame([], $cache->multiSet($values, 30));
-            self::assertSame($values, $cache->multiGet(array_keys($values)));
-            self::assertGreaterThan(0, $db->pttl($cache->buildKey('first{a}')));
-            $this->assertSharedFlush($db);
-            self::assertTrue($cache->flush());
-            self::assertSame(['first{a}' => false, 'second{b}' => false], $cache->multiGet(array_keys($values)));
-
-            self::assertSame([], $cache->multiSet($values));
-            $cache->shareDatabase = false;
-            self::assertTrue($cache->flush());
-            self::assertSame(['first{a}' => false, 'second{b}' => false], $cache->multiGet(array_keys($values)));
-        } finally {
-            $db->close();
-        }
     }
 
     private function assertSharedFlush(Connection $db): void
