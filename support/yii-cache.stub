@@ -1,0 +1,32 @@
+<?php
+
+namespace yii\caching;
+
+abstract class Dependency
+{
+}
+
+class Cache
+{
+    /**
+     * @param mixed $key
+     * @param mixed $value
+     * @param int|float|null $duration
+     * @param Dependency|null $dependency
+     * @return bool
+     */
+    public function set($key, $value, $duration = null, $dependency = null)
+    {
+    }
+
+    /**
+     * @param mixed $key
+     * @param mixed $value
+     * @param int|float $duration
+     * @param Dependency|null $dependency
+     * @return bool
+     */
+    public function add($key, $value, $duration = 0, $dependency = null)
+    {
+    }
+}

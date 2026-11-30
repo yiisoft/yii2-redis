@@ -2,9 +2,9 @@ Predis для Redis Cache, Session и ActiveRecord
 ===============================================
 ## Конфигурирование приложения
 
-Чтобы использовать это расширение, вам необходимо настроить класс [[yii\redis\predis\PredisConnection]] в конфигурации вашего приложения:
+Чтобы использовать это расширение, вам необходимо настроить класс [[yii\redis\Connection]] в конфигурации вашего приложения:
 
-> Warning: Класс `yii\redis\predis\PredisConnection` поддерживает подключение redis-cluster, но не даёт поддержки интерфейсов компонентов *cache*, *session*, *ActiveRecord*, *mutex*
+> Warning: Класс `yii\redis\Connection` поддерживает подключение redis-cluster, но не даёт поддержки интерфейсов компонентов *cache*, *session*, *ActiveRecord*, *mutex*
 
 ### standalone
 ```php
@@ -12,7 +12,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => 'tcp://redis:6379',
             'options' => [
                 'parameters' => [
@@ -34,7 +34,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => [
                 'tcp://redis-node-1:26379',
                 'tcp://redis-node-2:26379',

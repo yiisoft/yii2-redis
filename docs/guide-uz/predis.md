@@ -2,9 +2,9 @@ Redis keshi, sessiya va ActiveRecord uchun Predis
 ===============================================
 ## Sozlash
 
-Kengaytmadan foydalanish uchun Yii2 sozlamalaridan `[[yii\redis\predis\PredisConnection]]` sinfini quyidagicha sozlashingiz kerak
+Kengaytmadan foydalanish uchun Yii2 sozlamalaridan `[[yii\redis\Connection]]` sinfini quyidagicha sozlashingiz kerak
 
-> Warning: Yii\redis\predis\PredisConnection klassi redis-klaster ulanishini qo‘llab-quvvatlaydi, lekin *kesh*, *sessiya*, *ActiveRecord*, *mutex* komponent interfeyslarini qo‘llab-quvvatlamaydi.
+> Warning: yii\redis\Connection klassi redis-klaster ulanishini qo‘llab-quvvatlaydi, lekin *kesh*, *sessiya*, *ActiveRecord*, *mutex* komponent interfeyslarini qo‘llab-quvvatlamaydi.
 
 ### standalone
 ```php
@@ -12,7 +12,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => 'tcp://redis:6379',
             'options' => [
                 'parameters' => [
@@ -34,7 +34,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => [
                 'tcp://redis-node-1:26379',
                 'tcp://redis-node-2:26379',

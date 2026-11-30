@@ -21,3 +21,8 @@ $result = $redis->hmset('test_collection', 'key1', 'val1', 'key2', 'val2');
 
 For a list of commands and their parameters available in your version of Redis, see <https://redis.io/commands>.
 You may need to use the raw `executeCommand()` method for commands added after the minimum required version (2.6.12).
+
+With the traditional Yii `Connection` settings, `executeCommand()` sends Redis arguments
+as supplied and returns integer replies as strings. For example, a successful `INCR`
+may return `'1'`. With explicit Predis `parameters`, integer replies are returned as PHP
+integers. The `OK` and `PONG` status replies are returned as `true`.

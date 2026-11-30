@@ -4,7 +4,7 @@
 services:
 
   php:
-    image: "yiisoftware/yii2-php:${PHP_VERSION:-8.1}-apache"
+    image: "yiisoftware/yii2-php:${PHP_VERSION:-8.3}-apache"
     networks:
       - yii2-redis
     volumes:

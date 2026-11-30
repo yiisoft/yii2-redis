@@ -6,33 +6,62 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yii\redis;
 
+use Predis\Client;
+use Predis\Command\CommandInterface;
+use Predis\Command\RawCommand;
+use Predis\Configuration\OptionsInterface;
+use Predis\Connection\ConnectionException;
+use Predis\Connection\Resource\Exception\StreamInitException;
+use Predis\Response\ServerException;
+use Predis\Response\Status;
+use Predis\Retry\Retry;
+use Predis\Retry\Strategy\EqualBackoff;
+use Predis\TimeoutException;
+use Throwable;
+use Yii;
 use yii\base\Component;
+use yii\base\InvalidConfigException;
 use yii\db\Exception;
-use yii\helpers\ArrayHelper;
 use yii\helpers\Inflector;
-use yii\helpers\VarDumper;
 
 /**
- * The redis connection class is used to establish a connection to a [redis](https://redis.io/) server.
+ * Redis connection backed by Predis.
  *
- * By default it assumes there is a redis server running on localhost at port 6379 and uses the database number 0.
+ * @see https://github.com/predis/predis
+ * ```php
+ * // redis-sentinel
+ * 'redis' = [
+ *      'class' => Connection::class,
+ *      'parameters' => [
+ *          'tcp://127.0.0.1:26379?timeout=0.100',
+ *          'tcp://127.0.0.1:26380?timeout=0.100',
+ *          'tcp://127.0.0.1:26381?timeout=0.100',
+ *      ],
+ *      'options' => [
+ *          'replication' => 'sentinel',
+ *          'service' => 'mymaster',
+ *          'parameters' => [
+ *              'password' => 'password',
+ *              'database' => 10,
+ *              // @see \Predis\Connection\StreamConnection
+ *              'persistent' => true,
+ *              'async_connect' => true,
+ *              'read_write_timeout' => 0.1, // timeout of read / write operations
+ *           ],
+ *      ],
+ * ];
+ * ```
  *
- * It is possible to connect to a redis server using [[hostname]] and [[port]] or using a [[unixSocket]].
- *
- * It also supports [the AUTH command](https://redis.io/commands/auth) of redis.
- * When the server needs authentication, you can set the [[password]] property to
- * authenticate with the server after connect.
- *
- * @property-read string $connectionString Socket connection string.
- * @property-read string $driverName Name of the DB driver.
+ * @property-read string $connectionString
+ * @property-read string $driverName
+ * @property-read Client $client
  * @property-read bool $isActive Whether the DB connection is established.
  * @property-read LuaScriptBuilder $luaScriptBuilder
- * @property-read resource|false $socket
  *
- * @author Carsten Brandt <mail@cebe.cc>
- * @since 2.0
  */
 class Connection extends Component implements ConnectionInterface
 {
@@ -41,109 +70,55 @@ class Connection extends Component implements ConnectionInterface
      */
     public const EVENT_AFTER_OPEN = 'afterOpen';
 
+    public string $hostname = 'localhost';
+    public string $scheme = 'tcp';
+    public int $port = 6379;
+    public ?string $unixSocket = null;
+    public ?string $username = null;
+    public ?string $password = null;
+    public ?int $database = 0;
+    public ?float $connectionTimeout = null;
+    public ?float $dataTimeout = null;
+    public bool $useSSL = false;
+
+    /** @var array<string, mixed> */
+    public array $contextOptions = [];
+
+    public int $socketClientFlags = STREAM_CLIENT_CONNECT;
+    public int $retries = 0;
+    public int $retryInterval = 0;
+
+    /** @return list<string> */
+    public function __sleep(): array
+    {
+        $this->close();
+
+        return array_keys(get_object_vars($this));
+    }
+
+    public function getConnectionString(): string
+    {
+        if ($this->unixSocket !== null) {
+            return 'unix://' . $this->unixSocket;
+        }
+
+        $host = filter_var($this->hostname, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)
+            ? '[' . $this->hostname . ']'
+            : $this->hostname;
+
+        return "$this->scheme://$host:$this->port";
+    }
+
+    public function getDriverName(): string
+    {
+        return 'redis';
+    }
+
     /**
-     * @var string the hostname or ip address to use for connecting to the redis server. Defaults to 'localhost'.
-     * If [[unixSocket]] is specified, hostname and [[port]] will be ignored.
-     */
-    public $hostname = 'localhost';
-    /**
-     * @var string the connection scheme used for connecting to the redis server. Defaults to 'tcp'.
-     * @since 2.0.18
-     */
-    public $scheme = 'tcp';
-    /**
-     * @var string|null $redirectConnectionString if the query gets redirected, use this as the temporary new hostname
-     * @since 2.0.11
-     */
-    public $redirectConnectionString;
-    /**
-     * @var int the port to use for connecting to the redis server. Default port is 6379.
-     * If [[unixSocket]] is specified, [[hostname]] and port will be ignored.
-     */
-    public $port = 6379;
-    /**
-     * @var string the unix socket path (e.g. `/var/run/redis/redis.sock`) to use for connecting to the redis server.
-     * This can be used instead of [[hostname]] and [[port]] to connect to the server using a unix socket.
-     * If a unix socket path is specified, [[hostname]] and [[port]] will be ignored.
-     * @since 2.0.1
-     */
-    public $unixSocket;
-    /**
-     * @var string|null username for establishing DB connection. Defaults to `null` meaning AUTH command will be performed without username.
-     * Username was introduced in Redis 6.
-     * @link https://redis.io/commands/auth
-     * @link https://redis.io/topics/acl
-     * @since 2.0.16
-     */
-    public $username;
-    /**
-     * @var string the password for establishing DB connection. Defaults to null meaning no AUTH command is sent.
-     * See https://redis.io/commands/auth
-     */
-    public $password;
-    /**
-     * @var int the redis database to use. This is an integer value starting from 0. Defaults to 0.
-     * Since version 2.0.6 you can disable the SELECT command sent after connection by setting this property to `null`.
-     */
-    public $database = 0;
-    /**
-     * @var float timeout to use for connection to redis. If not set the timeout set in php.ini will be used: `ini_get("default_socket_timeout")`.
-     */
-    public $connectionTimeout;
-    /**
-     * @var float timeout to use for redis socket when reading and writing data. If not set the php default value will be used.
-     */
-    public $dataTimeout;
-    /**
-     * @var bool Send sockets over SSL protocol. Default state is false.
-     * @since 2.0.12
-     */
-    public $useSSL = false;
-    /**
-     * @var array PHP context options which are used in the Redis connection stream.
-     * @see https://www.php.net/manual/en/context.ssl.php
-     * @since 2.0.15
-     */
-    public $contextOptions = [];
-    /**
-     * @var int Bitmask field which may be set to any combination of connection flags passed to [stream_socket_client()](https://www.php.net/manual/en/function.stream-socket-client.php).
-     * Currently the select of connection flags is limited to `STREAM_CLIENT_CONNECT` (default), `STREAM_CLIENT_ASYNC_CONNECT` and `STREAM_CLIENT_PERSISTENT`.
-     *
-     * > Warning: `STREAM_CLIENT_PERSISTENT` will make PHP reuse connections to the same server. If you are using multiple
-     * > connection objects to refer to different redis [[$database|databases]] on the same [[port]], redis commands may
-     * > get executed on the wrong database. `STREAM_CLIENT_PERSISTENT` is only safe to use if you use only one database.
-     * >
-     * > You may still use persistent connections in this case when disambiguating ports as described
-     * > in [a comment on the PHP manual](https://www.php.net/manual/en/function.stream-socket-client.php#105393)
-     * > e.g. on the connection used for session storage, specify the port as:
-     * >
-     * > ```php
-     * > 'port' => '6379/session'
-     * > ```
-     *
-     * @see https://www.php.net/manual/en/function.stream-socket-client.php
-     * @since 2.0.5
-     */
-    public $socketClientFlags = STREAM_CLIENT_CONNECT;
-    /**
-     * @var int The number of times a command execution should be retried when a connection failure occurs.
-     * This is used in [[executeCommand()]] when a [[SocketException]] is thrown.
-     * Defaults to 0 meaning no retries on failure.
-     * @since 2.0.7
-     */
-    public $retries = 0;
-    /**
-     * @var int The retry interval in microseconds to wait between retry.
-     * This is used in [[executeCommand()]] when a [[SocketException]] is thrown.
-     * Defaults to 0 meaning no wait.
-     * @since 2.0.10
-     */
-    public $retryInterval = 0;
-    /**
-     * @var array List of available redis commands.
+     * @var string[] List of available redis commands.
      * @see https://redis.io/commands
      */
-    public $redisCommands = [
+    public array $redisCommands = [
         'APPEND', // Append a value to a key
         'AUTH', // Authenticate to the server
         'BGREWRITEAOF', // Asynchronously rewrite the append-only file
@@ -358,97 +333,161 @@ class Connection extends Component implements ConnectionInterface
     ];
 
     /**
-     * @var array redis redirect socket connection pool
+     * @return LuaScriptBuilder
      */
-    private $_pool = [];
-
-
-    /**
-     * Closes the connection when this component is being serialized.
-     * @return array
-     */
-    public function __sleep()
+    public function getLuaScriptBuilder(): LuaScriptBuilder
     {
-        $this->close();
-        return array_keys(get_object_vars($this));
+        return new LuaScriptBuilder();
     }
 
     /**
-     * Return the connection string used to open a socket connection. During a redirect (cluster mode) this will be the
-     * target of the redirect.
-     * @return string socket connection string
-     * @since 2.0.11
+     * Initializes the DB connection.
+     * This method is invoked right after the DB connection is established.
+     * The default implementation triggers an [[EVENT_AFTER_OPEN]] event.
      */
-    public function getConnectionString()
+    protected function initConnection(): void
     {
-        if ($this->unixSocket) {
-            return 'unix://' . $this->unixSocket;
-        }
-
-        return $this->scheme . '://' . ($this->redirectConnectionString ?: "$this->hostname:$this->port");
+        $this->trigger(self::EVENT_AFTER_OPEN);
     }
 
     /**
-     * Return the connection resource if a connection to the target has been established before, `false` otherwise.
-     * @return resource|false
+     * @var array<mixed>|string|object|null Connection parameters for one or more servers.
      */
-    public function getSocket()
-    {
-        return ArrayHelper::getValue($this->_pool, $this->connectionString, false);
-    }
+    public array|string|object|null $parameters = null;
+
+    /**
+     * @var array<string, mixed>|OptionsInterface Options to configure some behaviours of the client.
+     */
+    public array|OptionsInterface $options = [];
+
+    /**
+     * @var Client|null redis connection
+     */
+    protected ?Client $client = null;
 
     /**
      * Returns a value indicating whether the DB connection is established.
+     *
      * @return bool whether the DB connection is established
      */
     public function getIsActive(): bool
     {
-        return ArrayHelper::getValue($this->_pool, $this->connectionString, false) !== false;
+        if ($this->client === null) {
+            return false;
+        }
+        return $this->client->isConnected();
+    }
+
+    /**
+     * @param string $name
+     * @param array<mixed> $params
+     * @return mixed
+     * @throws InvalidConfigException
+     * @throws Throwable
+     */
+    public function executeCommand(string $name, array $params = []): mixed
+    {
+        try {
+            $client = $this->getClient();
+            Yii::debug("Executing Redis Command: $name", __METHOD__);
+            $response = $client->executeCommand($this->createCommand($client, $name, $params));
+        } catch (ConnectionException | StreamInitException | TimeoutException $exception) {
+            if ($this->parameters !== null) {
+                throw $exception;
+            }
+            throw new SocketException($exception->getMessage(), (int) $exception->getCode(), $exception);
+        } catch (ServerException $exception) {
+            if ($this->parameters !== null) {
+                throw $exception;
+            }
+            throw new Exception($exception->getMessage(), [], (string) $exception->getCode(), $exception);
+        }
+
+        return $this->normalizeResponse($response);
+    }
+
+    /** @param array<mixed> $params */
+    protected function createCommand(Client $client, string $name, array $params): CommandInterface
+    {
+        $parts = explode(' ', $name);
+        $command = array_shift($parts);
+        $arguments = array_merge($parts, $params);
+
+        return $this->parameters === null
+            ? new RawCommand($command, $arguments)
+            : new CommandDecorator($client->createCommand($command, $arguments));
+    }
+
+    protected function normalizeResponse(mixed $response): mixed
+    {
+        if ($response instanceof Status) {
+            $status = (string) $response;
+            return in_array($status, ['OK', 'PONG'], true) ? true : $status;
+        }
+
+        if ($this->parameters === null) {
+            if (is_int($response)) {
+                return (string) $response;
+            }
+            if (is_array($response)) {
+                return array_map($this->normalizeResponse(...), $response);
+            }
+        }
+
+        return $response;
     }
 
     /**
      * Establishes a DB connection.
-     * It does nothing if a DB connection has already been established.
-     * @throws Exception if connection fails
+     *
+     * @return void
+     * @throws InvalidConfigException
      */
     public function open(): void
     {
-        if ($this->socket !== false) {
+        if (null !== $this->client) {
             return;
         }
 
-        $connection = $this->connectionString . ', database=' . $this->database;
-        \Yii::debug('Opening redis DB connection: ' . $connection, __METHOD__);
-        $socket = @stream_socket_client(
-            $this->connectionString,
-            $errorNumber,
-            $errorDescription,
-            $this->connectionTimeout ?: ini_get('default_socket_timeout'),
-            $this->socketClientFlags,
-            stream_context_create($this->contextOptions)
-        );
-
-        if ($socket) {
-            $this->_pool[ $this->connectionString ] = $socket;
-
-            if ($this->dataTimeout !== null) {
-                stream_set_timeout($socket, $timeout = (int) $this->dataTimeout, (int) (($this->dataTimeout - $timeout) * 1000000));
-            }
-            if ($this->useSSL) {
-                stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
-            }
-            if ($this->password !== null) {
-                $this->executeCommand('AUTH', array_filter([$this->username, $this->password]));
-            }
-            if ($this->database !== null) {
-                $this->executeCommand('SELECT', [$this->database]);
-            }
+        Yii::debug('Opening redis DB connection', __METHOD__);
+        $this->client = $this->createClient();
+        try {
             $this->initConnection();
-        } else {
-            \Yii::error("Failed to open redis DB connection ($connection): $errorNumber - $errorDescription", __CLASS__);
-            $message = YII_DEBUG ? "Failed to open redis DB connection ($connection): $errorNumber - $errorDescription" : 'Failed to open DB connection.';
-            throw new Exception($message, $errorDescription, $errorNumber);
+        } catch (Throwable $exception) {
+            $this->close();
+            throw $exception;
         }
+    }
+
+    protected function createClient(): Client
+    {
+        if ($this->parameters !== null) {
+            if ($this->parameters === [] || $this->parameters === '') {
+                throw new InvalidConfigException('Connection::parameters cannot be empty');
+            }
+
+            return new Client($this->parameters, $this->options);
+        }
+
+        $parameters = [
+            'scheme' => $this->unixSocket !== null ? 'unix' : ($this->useSSL ? 'tls' : $this->scheme),
+            'host' => $this->hostname,
+            'port' => $this->port,
+            'path' => $this->unixSocket,
+            'username' => $this->username,
+            'password' => $this->password,
+            'database' => $this->database,
+            'timeout' => $this->connectionTimeout ?: (float) ini_get('default_socket_timeout'),
+            'read_write_timeout' => $this->dataTimeout,
+            'ssl' => $this->contextOptions['ssl'] ?? [],
+            'async_connect' => (bool) ($this->socketClientFlags & STREAM_CLIENT_ASYNC_CONNECT),
+            'persistent' => (bool) ($this->socketClientFlags & STREAM_CLIENT_PERSISTENT),
+            'retry' => new Retry(new EqualBackoff($this->retryInterval), $this->retries),
+        ];
+        $client = new Client($parameters, $this->options);
+        $client->connect();
+
+        return $client;
     }
 
     /**
@@ -457,265 +496,44 @@ class Connection extends Component implements ConnectionInterface
      */
     public function close(): void
     {
-        foreach ($this->_pool as $socket) {
-            $connection = $this->connectionString . ', database=' . $this->database;
-            \Yii::debug('Closing DB connection: ' . $connection, __METHOD__);
-            try {
-                $this->executeCommand('QUIT');
-            } catch (SocketException $e) {
-                // ignore errors when quitting a closed connection
-            }
-            fclose($socket);
+        if ($this->client === null) {
+            return;
         }
-
-        $this->_pool = [];
+        $this->client->disconnect();
+        $this->client = null;
     }
 
     /**
-     * Initializes the DB connection.
-     * This method is invoked right after the DB connection is established.
-     * The default implementation triggers an [[EVENT_AFTER_OPEN]] event.
+     * Get predis Client
+     *
+     * @return Client
+     * @throws InvalidConfigException
      */
-    protected function initConnection()
+    public function getClient(): Client
     {
-        $this->trigger(self::EVENT_AFTER_OPEN);
-    }
+        $this->open();
 
-    /**
-     * Returns the name of the DB driver for the current [[dsn]].
-     * @return string name of the DB driver
-     */
-    public function getDriverName()
-    {
-        return 'redis';
-    }
-
-    /**
-     * @return LuaScriptBuilder
-     */
-    public function getLuaScriptBuilder()
-    {
-        return new LuaScriptBuilder();
+        return $this->client ?? throw new InvalidConfigException('The Redis connection was closed during initialization.');
     }
 
     /**
      * Allows issuing all supported commands via magic methods.
-     *
      * ```php
      * $redis->hmset('test_collection', 'key1', 'val1', 'key2', 'val2')
      * ```
      *
      * @param string $name name of the missing method to execute
-     * @param array $params method call arguments
+     * @param array<mixed> $params method call arguments
      * @return mixed
+     * @throws InvalidConfigException
      */
-    public function __call($name, $params)
+    public function __call($name, $params): mixed
     {
         $redisCommand = strtoupper(Inflector::camel2words($name, false));
-        if (in_array($redisCommand, $this->redisCommands)) {
+        if (in_array($redisCommand, $this->redisCommands, true)) {
             return $this->executeCommand($redisCommand, $params);
         }
 
         return parent::__call($name, $params);
-    }
-
-    /**
-     * Executes a redis command.
-     * For a list of available commands and their parameters see https://redis.io/commands.
-     *
-     * The params array should contain the params separated by white space, e.g. to execute
-     * `SET mykey somevalue NX` call the following:
-     *
-     * ```php
-     * $redis->executeCommand('SET', ['mykey', 'somevalue', 'NX']);
-     * ```
-     *
-     * @param string $name the name of the command
-     * @param array $params list of parameters for the command
-     * @return array|bool|null|string Dependent on the executed command this method
-     * will return different data types:
-     *
-     * - `true` for commands that return "status reply" with the message `'OK'` or `'PONG'`.
-     * - `string` for commands that return "status reply" that does not have the message `OK` (since version 2.0.1).
-     * - `string` for commands that return "integer reply"
-     *   as the value is in the range of a signed 64 bit integer.
-     * - `string` or `null` for commands that return "bulk reply".
-     * - `array` for commands that return "Multi-bulk replies".
-     *
-     * See [redis protocol description](https://redis.io/topics/protocol)
-     * for details on the mentioned reply types.
-     * @throws Exception for commands that return [error reply](https://redis.io/topics/protocol#error-reply).
-     */
-    public function executeCommand(string $name, array $params = [])
-    {
-        $this->open();
-
-        $params = array_merge(explode(' ', $name), $params);
-        $command = '*' . count($params) . "\r\n";
-        foreach ($params as $arg) {
-            $command .= '$' . mb_strlen($arg ?? '', '8bit') . "\r\n" . $arg . "\r\n";
-        }
-
-        \Yii::debug("Executing Redis Command: {$name}", __METHOD__);
-        if ($this->retries > 0) {
-            $tries = $this->retries;
-            while ($tries-- > 0) {
-                try {
-                    return $this->sendRawCommand($command, $params);
-                } catch (SocketException $e) {
-                    \Yii::error($e, __METHOD__);
-                    // backup retries, fail on commands that fail inside here
-                    $retries = $this->retries;
-                    $this->retries = 0;
-                    $this->close();
-                    if ($this->retryInterval > 0) {
-                        usleep($this->retryInterval);
-                    }
-                    try {
-                        $this->open();
-                    } catch (SocketException $exception) {
-                        // Fail to run initial commands, skip current try
-                        \Yii::error($exception, __METHOD__);
-                        $this->close();
-                    } catch (Exception $exception) {
-                        $this->close();
-                    }
-
-                    $this->retries = $retries;
-                }
-            }
-        }
-        return $this->sendRawCommand($command, $params);
-    }
-
-    /**
-     * Sends RAW command string to the server.
-     *
-     * @param string $command command string
-     * @param array $params list of parameters for the command
-     *
-     * @return array|bool|null|string Dependent on the executed command this method
-     * will return different data types:
-     *
-     * - `true` for commands that return "status reply" with the message `'OK'` or `'PONG'`.
-     * - `string` for commands that return "status reply" that does not have the message `OK` (since version 2.0.1).
-     * - `string` for commands that return "integer reply"
-     *   as the value is in the range of a signed 64 bit integer.
-     * - `string` or `null` for commands that return "bulk reply".
-     * - `array` for commands that return "Multi-bulk replies".
-     *
-     * See [redis protocol description](https://redis.io/topics/protocol)
-     * for details on the mentioned reply types.
-     * @throws Exception for commands that return [error reply](https://redis.io/topics/protocol#error-reply).
-     * @throws SocketException on connection error.
-     */
-    protected function sendRawCommand($command, $params)
-    {
-        $written = @fwrite($this->socket, $command);
-        if ($written === false) {
-            throw new SocketException("Failed to write to socket.\nRedis command was: " . $command);
-        }
-        if ($written !== ($len = mb_strlen($command, '8bit'))) {
-            throw new SocketException("Failed to write to socket. $written of $len bytes written.\nRedis command was: " . $command);
-        }
-
-        return $this->parseResponse($params, $command);
-    }
-
-    /**
-     * @param array $params
-     * @param string|null $command
-     * @return mixed
-     * @throws Exception on error
-     * @throws SocketException
-     */
-    private function parseResponse($params, $command = null)
-    {
-        if (($line = fgets($this->socket)) === false) {
-            throw new SocketException("Failed to read from socket.\nRedis command was: " . implode(' ', $params));
-        }
-        $type = $line[0];
-        $line = mb_substr($line, 1, -2, '8bit');
-        switch ($type) {
-            case '+': // Status reply
-                if ($line === 'OK' || $line === 'PONG') {
-                    return true;
-                }
-
-                return $line;
-            case '-': // Error reply
-
-                if ($this->isRedirect($line)) {
-                    return $this->redirect($line, $command, $params);
-                }
-
-                throw new Exception('Redis error: ' . $line . "\nRedis command was: " . implode(' ', $params));
-            case ':': // Integer reply
-                // no cast to int as it is in the range of a signed 64 bit integer
-                return $line;
-            case '$': // Bulk replies
-                if ($line == '-1') {
-                    return null;
-                }
-                $length = (int)$line + 2;
-                $data = '';
-                while ($length > 0) {
-                    if (($block = fread($this->socket, $length)) === false || $block === '') {
-                        throw new SocketException("Failed to read from socket.\nRedis command was: " . implode(' ', $params));
-                    }
-                    $data .= $block;
-                    $length -= mb_strlen($block, '8bit');
-                }
-
-                return mb_substr($data, 0, -2, '8bit');
-            case '*': // Multi-bulk replies
-                $count = (int) $line;
-                $data = [];
-                for ($i = 0; $i < $count; $i++) {
-                    $data[] = $this->parseResponse($params);
-                }
-
-                return $data;
-            default:
-                throw new Exception('Received illegal data from redis: ' . $line . "\nRedis command was: " . implode(' ', $params));
-        }
-    }
-
-    /**
-     * @param string $line
-     * @return bool
-     */
-    private function isRedirect($line)
-    {
-        return is_string($line) && mb_strpos($line, 'MOVED') === 0;
-    }
-
-    /**
-     * @param string $redirect
-     * @param string $command
-     * @param array $params
-     * @return mixed
-     * @throws Exception
-     * @throws SocketException
-     */
-    private function redirect($redirect, $command, $params)
-    {
-        $responseParts = preg_split('/\s+/', $redirect);
-
-        $this->redirectConnectionString = ArrayHelper::getValue($responseParts, 2);
-
-        if ($this->redirectConnectionString) {
-            \Yii::info('Redirecting to ' . $this->connectionString, __METHOD__);
-
-            $this->open();
-
-            $response = $this->sendRawCommand($command, $params);
-
-            $this->redirectConnectionString = null;
-
-            return $response;
-        }
-
-        throw new Exception('No hostname found in redis redirect (MOVED): ' . VarDumper::dumpAsString($redirect));
     }
 }

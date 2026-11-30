@@ -24,13 +24,13 @@ Requirements
 
 Redis version 2.6.12 or later is required for all components to work properly.
 
-> If you want to use Redis Sentinel, Redis Cluster, or [Valkey](https://valkey.io) features, use the [Predis connection](docs/guide/predis.md).
+> If you want to use Redis Sentinel, Redis Cluster, or [Valkey](https://valkey.io) features, see [Predis configuration](docs/guide/predis.md).
 
 Installation
 ------------
 
 > [!IMPORTANT]
-> - The minimum required [PHP](https://www.php.net/) version is PHP `7.4`.
+> - The minimum required [PHP](https://www.php.net/) version is PHP `8.3`.
 > - It works best with PHP `8`.
 
 The preferred way to install this extension is through [composer](https://getcomposer.org/download/).

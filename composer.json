@@ -18,16 +18,16 @@
         }
     ],
     "require": {
-        "php": ">=7.4",
+        "php": ">=8.3",
         "ext-openssl": "*",
         "yiisoft/yii2": "~2.0.55",
-        "predis/predis": "^3.4"
+        "predis/predis": "^3.8"
     },
     "require-dev": {
-        "phpunit/phpunit": "9.*",
-        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^12.5.0",
+        "phpstan/phpstan": "^2.3",
         "phpstan/phpstan-phpunit": "^2.0",
-        "rector/rector": "^2.6",
+        "rector/rector": "^2.9",
         "mspirkov/yii2-rector": "^0.2",
         "friendsofphp/php-cs-fixer": "^3.95"
     },
@@ -38,13 +38,12 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "yiiunit\\extensions\\redis\\": "tests/",
-            "yiiunit\\extensions\\predis\\": "tests/predis/"
+            "yiiunit\\extensions\\redis\\": "tests/"
         }
     },
     "extra": {
         "branch-alias": {
-            "dev-master": "2.1.x-dev"
+            "dev-master": "3.0.x-dev"
         }
     },
     "repositories": [

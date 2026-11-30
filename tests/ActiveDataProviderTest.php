@@ -6,16 +6,17 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis;
 
+use PHPUnit\Framework\Attributes\Group;
 use yii\data\ActiveDataProvider;
 use yiiunit\extensions\redis\data\ar\ActiveRecord;
 use yiiunit\extensions\redis\data\ar\Item;
 
-/**
- * @group redis
- */
-class ActiveDataProviderTest extends TestCase
+#[Group('redis')]
+final class ActiveDataProviderTest extends TestCase
 {
     public function setUp(): void
     {

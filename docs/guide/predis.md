@@ -2,9 +2,9 @@ Predis for Redis Cache, Session, and ActiveRecord
 ===============================================
 ## Configuring application
 
-To use this extension, you have to configure the [[yii\redis\predis\PredisConnection]] class in your application configuration:
+[[yii\redis\Connection]] uses Predis and supports Cache, Session, ActiveRecord, and Mutex. Set `parameters` and `options` to configure the Predis client directly.
 
-> Warning: The yii\redis\predis\PredisConnection class supports redis-cluster connection, but does not provide support for the *cache*, *session*, *ActiveRecord*, *mutex* component interfaces.
+For Redis Cluster, pass the seed nodes in `parameters` and set `options['cluster']` to `redis`. Predis handles slot routing and redirects. Commands and Lua scripts that operate on multiple keys must obey the cluster's hash slot rules.
 
 ### standalone
 ```php
@@ -12,7 +12,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => 'tcp://redis:6379',
             'options' => [
                 'parameters' => [
@@ -34,13 +34,15 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => [
                 'tcp://redis-node-1:26379',
                 'tcp://redis-node-2:26379',
                 'tcp://redis-node-3:26379',
             ],
             'options' => [
+                'replication' => 'sentinel',
+                'service' => 'mymaster',
                 'parameters' => [
                     'password' => 'secret', // Or NULL
                     'database' => 0,

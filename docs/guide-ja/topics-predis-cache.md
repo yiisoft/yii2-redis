@@ -10,7 +10,7 @@ return [
     'components' => [
         // ...
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => 'tcp://redis:6379',
             // ...
         ],
@@ -32,7 +32,7 @@ return [
         'cache' => [
             'class' => 'yii\redis\Cache',
             'redis' => [
-                'class' => 'yii\redis\predis\PredisConnection',
+                'class' => 'yii\redis\Connection',
                 'parameters' => 'tcp://redis:6379',
                 // ...
             ],
@@ -50,4 +50,4 @@ Yii::$app->cache->redis->hget('mykey', 'somefield');
 ...
 ```
 
-利用可能なメソッドの一覧は [[yii\redis\predis\PredisConnection]] を参照して下さい。
+利用可能なメソッドの一覧は [[yii\redis\Connection]] を参照して下さい。

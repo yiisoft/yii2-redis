@@ -15,9 +15,9 @@ The following is an example model called `Customer`:
 class Customer extends \yii\redis\ActiveRecord
 {
     /**
-     * @return array the list of attributes for this record
+     * @return list<string> the list of attributes for this record
      */
-    public function attributes()
+    public function attributes(): array
     {
         return ['id', 'name', 'address', 'registration_date'];
     }
@@ -30,7 +30,7 @@ class Customer extends \yii\redis\ActiveRecord
         return $this->hasMany(Order::className(), ['customer_id' => 'id']);
     }
 
-    public static function find()
+    public static function find(): CustomerQuery
     {
         return new CustomerQuery(get_called_class());
     }

@@ -2,9 +2,9 @@ Predis para Redis Cache, Sessão e ActiveRecord para Yii 2
 ===============================================
 ## Configurando a aplicação
 
-Para usar essa extensão, você precisa parametrizar a classe [[yii\redis\predis\PredisConnection]] na configuração da aplicação:
+Para usar essa extensão, você precisa parametrizar a classe [[yii\redis\Connection]] na configuração da aplicação:
 
-> Warning: A classe yii\redis\predis\PredisConnection suporta conexão redis-cluster, mas não fornece suporte para as interfaces de componentes *cache*, *session*, *ActiveRecord*, *mutex*.
+> Warning: A classe yii\redis\Connection suporta conexão redis-cluster, mas não fornece suporte para as interfaces de componentes *cache*, *session*, *ActiveRecord*, *mutex*.
 
 ### standalone
 ```php
@@ -12,7 +12,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => 'tcp://redis:6379',
             'options' => [
                 'parameters' => [
@@ -34,7 +34,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => [
                 'tcp://redis-node-1:26379',
                 'tcp://redis-node-2:26379',

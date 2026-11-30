@@ -6,11 +6,14 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yii\redis;
 
 use Yii;
 use yii\base\InvalidConfigException;
 use yii\db\BaseActiveRecord;
+use yii\di\Instance;
 use yii\helpers\Inflector;
 use yii\helpers\StringHelper;
 
@@ -27,7 +30,7 @@ use yii\helpers\StringHelper;
  * ```php
  * class Customer extends \yii\redis\ActiveRecord
  * {
- *     public function attributes()
+ *     public function attributes(): array
  *     {
  *         return ['id', 'name', 'address', 'registration_date'];
  *     }
@@ -43,18 +46,18 @@ class ActiveRecord extends BaseActiveRecord
      * Returns the database connection used by this AR class.
      * By default, the "redis" application component is used as the database connection.
      * You may override this method if you want to use a different database connection.
-     * @return Connection the database connection used by this AR class.
+     * @return ConnectionInterface the database connection used by this AR class.
      */
-    public static function getDb()
+    public static function getDb(): ConnectionInterface
     {
-        return Yii::$app->get('redis');
+        return Instance::ensure('redis', ConnectionInterface::class);
     }
 
     /**
      * @inheritdoc
      * @return ActiveQuery the newly created [[ActiveQuery]] instance.
      */
-    public static function find()
+    public static function find(): ActiveQuery
     {
         return Yii::createObject(ActiveQuery::class, [get_called_class()]);
     }
@@ -67,7 +70,7 @@ class ActiveRecord extends BaseActiveRecord
      *
      * @return string[] the primary keys of this record.
      */
-    public static function primaryKey()
+    public static function primaryKey(): array
     {
         return ['id'];
     }
@@ -75,9 +78,9 @@ class ActiveRecord extends BaseActiveRecord
     /**
      * Returns the list of all attribute names of the model.
      * This method must be overridden by child classes to define available attributes.
-     * @return array list of attribute names.
+     * @return list<string> list of attribute names.
      */
-    public function attributes()
+    public function attributes(): array
     {
         throw new InvalidConfigException('The attributes() method of redis ActiveRecord has to be implemented by child classes.');
     }
@@ -89,15 +92,16 @@ class ActiveRecord extends BaseActiveRecord
      * 'order_item'. You may override this method if you want different key naming.
      * @return string the prefix to apply to all AR keys
      */
-    public static function keyPrefix()
+    public static function keyPrefix(): string
     {
         return Inflector::camel2id(StringHelper::basename(get_called_class()), '_');
     }
 
     /**
-     * @inheritdoc
+     * @param bool $runValidation
+     * @param list<string>|null $attributes
      */
-    public function insert($runValidation = true, $attributes = null)
+    public function insert($runValidation = true, $attributes = null): bool
     {
         if ($runValidation && !$this->validate($attributes)) {
             return false;
@@ -159,12 +163,12 @@ class ActiveRecord extends BaseActiveRecord
      * Customer::updateAll(['status' => 1], ['id' => 2]);
      * ~~~
      *
-     * @param array $attributes attribute values (name-value pairs) to be saved into the table
-     * @param array $condition the conditions that will be put in the WHERE part of the UPDATE SQL.
+     * @param array<string, mixed> $attributes attribute values (name-value pairs) to be saved into the table
+     * @param array<mixed>|string|null $condition the conditions that will be put in the WHERE part of the UPDATE SQL.
      * Please refer to [[ActiveQuery::where()]] on how to specify this parameter.
      * @return int the number of rows updated
      */
-    public static function updateAll($attributes, $condition = null)
+    public static function updateAll($attributes, $condition = null): int
     {
         if (empty($attributes)) {
             return 0;
@@ -229,13 +233,13 @@ class ActiveRecord extends BaseActiveRecord
      * Customer::updateAllCounters(['age' => 1]);
      * ~~~
      *
-     * @param array $counters the counters to be updated (attribute name => increment value).
+     * @param array<string, int> $counters the counters to be updated (attribute name => increment value).
      * Use negative values if you want to decrement the counters.
-     * @param array $condition the conditions that will be put in the WHERE part of the UPDATE SQL.
+     * @param array<mixed>|string|null $condition the conditions that will be put in the WHERE part of the UPDATE SQL.
      * Please refer to [[ActiveQuery::where()]] on how to specify this parameter.
      * @return int the number of rows updated
      */
-    public static function updateAllCounters($counters, $condition = null)
+    public static function updateAllCounters($counters, $condition = null): int
     {
         if (empty($counters)) {
             return 0;
@@ -263,11 +267,11 @@ class ActiveRecord extends BaseActiveRecord
      * Customer::deleteAll(['status' => 3]);
      * ~~~
      *
-     * @param array $condition the conditions that will be put in the WHERE part of the DELETE SQL.
+     * @param array<mixed>|string|null $condition the conditions that will be put in the WHERE part of the DELETE SQL.
      * Please refer to [[ActiveQuery::where()]] on how to specify this parameter.
-     * @return int the number of rows deleted
+     * @return int|string the number of rows deleted
      */
-    public static function deleteAll($condition = null)
+    public static function deleteAll($condition = null): int|string
     {
         $pks = self::fetchPks($condition);
         if (empty($pks)) {
@@ -288,10 +292,12 @@ class ActiveRecord extends BaseActiveRecord
         return end($result);
     }
 
-    private static function fetchPks($condition)
+    /** @return list<array<string, mixed>> */
+    private static function fetchPks(mixed $condition): array
     {
         $query = static::find();
         $query->where($condition);
+        /** @var array<array-key, array<string, mixed>> $records */
         $records = $query->asArray()->all(); // TODO limit fetched columns to pk
         $primaryKey = static::primaryKey();
 
@@ -311,9 +317,9 @@ class ActiveRecord extends BaseActiveRecord
      * Builds a normalized key from a given primary key value.
      *
      * @param mixed $key the key to be normalized
-     * @return string the generated key
+     * @return string|int|float the generated key
      */
-    public static function buildKey($key)
+    public static function buildKey(mixed $key): string|int|float
     {
         if (is_numeric($key)) {
             return $key;
@@ -339,6 +345,6 @@ class ActiveRecord extends BaseActiveRecord
             }
         }
 
-        return md5(json_encode($key, JSON_NUMERIC_CHECK));
+        return md5(json_encode($key, JSON_NUMERIC_CHECK | JSON_THROW_ON_ERROR));
     }
 }

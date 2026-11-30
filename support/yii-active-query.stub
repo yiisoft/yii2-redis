@@ -1,0 +1,27 @@
+<?php
+
+namespace yii\db;
+
+trait ActiveQueryTrait
+{
+    /**
+     * @template T of BaseActiveRecord|array<array-key, mixed>
+     * @param array<array-key, mixed> $with
+     * @param array<array-key, T> $models
+     * @param-out array<array-key, T> $models
+     */
+    public function findWith($with, &$models)
+    {
+    }
+}
+
+class BaseActiveRecord
+{
+    /**
+     * @param string|int|null $name
+     * @return bool
+     */
+    public function hasAttribute($name)
+    {
+    }
+}

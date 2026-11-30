@@ -6,6 +6,8 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yii\redis;
 
 use yii\base\Component;
@@ -72,7 +74,7 @@ use yii\db\QueryTrait;
  * @author Carsten Brandt <mail@cebe.cc>
  * @since 2.0
  *
- * @phpstan-property class-string<\yii\db\ActiveRecord> $modelClass
+ * @phpstan-property class-string<ActiveRecord> $modelClass
  */
 class ActiveQuery extends Component implements ActiveQueryInterface
 {
@@ -83,14 +85,14 @@ class ActiveQuery extends Component implements ActiveQueryInterface
     /**
      * @event Event an event that is triggered when the query is initialized via [[init()]].
      */
-    public const EVENT_INIT = 'init';
+    public const string EVENT_INIT = 'init';
 
     /**
      * Constructor.
-     * @param string $modelClass the model class associated with this query
-     * @param array $config configurations to be applied to the newly created query object
+     * @param class-string<ActiveRecord> $modelClass the model class associated with this query
+     * @param array<array-key, mixed> $config configurations to be applied to the newly created query object
      */
-    public function __construct($modelClass, $config = [])
+    public function __construct(string $modelClass, array $config = [])
     {
         $this->modelClass = $modelClass;
         parent::__construct($config);
@@ -102,7 +104,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * an [[EVENT_INIT]] event. If you override this method, make sure you call the parent implementation at the end
      * to ensure triggering of the event.
      */
-    public function init()
+    public function init(): void
     {
         parent::init();
         $this->trigger(self::EVENT_INIT);
@@ -110,17 +112,16 @@ class ActiveQuery extends Component implements ActiveQueryInterface
 
     /**
      * Executes the query and returns all results as an array.
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
-     * @return array the query results. If the query results in nothing, an empty array will be returned.
+     * @return array<array-key, ActiveRecord|array<array-key, mixed>> the query results. If the query results in nothing, an empty array will be returned.
      */
-    public function all($db = null)
+    public function all($db = null): array
     {
         if ($this->emulateExecution) {
             return [];
         }
 
-        // TODO add support for orderBy
         $data = $this->executeScript($db, 'All');
         if (empty($data)) {
             return [];
@@ -135,10 +136,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
 
             $rows[] = $row;
         }
-        if (empty($rows)) {
-            return [];
-        }
-
+        /** @var list<ActiveRecord|array<array-key, mixed>> $models */
         $models = $this->createModels($rows);
         if (!empty($this->with)) {
             $this->findWith($this->with, $models);
@@ -158,8 +156,8 @@ class ActiveQuery extends Component implements ActiveQueryInterface
             }
             $models = $indexedModels;
         }
-        if (!$this->asArray) {
-            foreach ($models as $model) {
+        foreach ($models as $model) {
+            if ($model instanceof ActiveRecord) {
                 $model->afterFind();
             }
         }
@@ -169,19 +167,18 @@ class ActiveQuery extends Component implements ActiveQueryInterface
 
     /**
      * Executes the query and returns a single row of result.
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
-     * @return ActiveRecord|array|null a single row of query result. Depending on the setting of [[asArray]],
+     * @return ActiveRecord|array<array-key, mixed>|null a single row of query result. Depending on the setting of [[asArray]],
      * the query result may be either an array or an ActiveRecord object. Null will be returned
      * if the query results in nothing.
      */
-    public function one($db = null)
+    public function one($db = null): ActiveRecord|array|null
     {
         if ($this->emulateExecution) {
             return null;
         }
 
-        // TODO add support for orderBy
         $data = $this->executeScript($db, 'One');
         if (empty($data)) {
             return null;
@@ -194,7 +191,6 @@ class ActiveQuery extends Component implements ActiveQueryInterface
         if ($this->asArray) {
             $model = $row;
         } else {
-            /* @var $class ActiveRecord */
             $class = $this->modelClass;
             $model = $class::instantiate($row);
             $class = get_class($model);
@@ -205,7 +201,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
             $this->findWith($this->with, $models);
             $model = $models[0];
         }
-        if (!$this->asArray) {
+        if ($model instanceof ActiveRecord) {
             $model->afterFind();
         }
 
@@ -215,21 +211,17 @@ class ActiveQuery extends Component implements ActiveQueryInterface
     /**
      * Returns the number of records.
      * @param string $q the COUNT expression. This parameter is ignored by this implementation.
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
-     * @return int number of records
+     * @return int|string number of records
      */
-    public function count($q = '*', $db = null)
+    public function count($q = '*', $db = null): int|string
     {
         if ($this->emulateExecution) {
             return 0;
         }
 
         if ($this->where === null) {
-            /**
-             * @var ActiveRecord $modelClass
-             * @phpstan-var ActiveRecord $modelClass
-             */
             $modelClass = $this->modelClass;
             if ($db === null) {
                 $db = $modelClass::getDb();
@@ -243,11 +235,11 @@ class ActiveQuery extends Component implements ActiveQueryInterface
 
     /**
      * Returns a value indicating whether the query result contains any row of data.
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
      * @return bool whether the query result contains any row of data.
      */
-    public function exists($db = null)
+    public function exists($db = null): bool
     {
         if ($this->emulateExecution) {
             return false;
@@ -258,28 +250,27 @@ class ActiveQuery extends Component implements ActiveQueryInterface
     /**
      * Executes the query and returns the first column of the result.
      * @param string $column name of the column to select
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
-     * @return array the first column of the query result. An empty array is returned if the query results in nothing.
+     * @return list<mixed> the first column of the query result. An empty array is returned if the query results in nothing.
      */
-    public function column($column, $db = null)
+    public function column(string $column, ConnectionInterface $db = null): array
     {
         if ($this->emulateExecution) {
             return [];
         }
 
-        // TODO add support for orderBy
         return $this->executeScript($db, 'Column', $column);
     }
 
     /**
      * Returns the number of records.
      * @param string $column the column to sum up
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
-     * @return int number of records
+     * @return int|float|string the sum
      */
-    public function sum($column, $db = null)
+    public function sum(string $column, ConnectionInterface $db = null): int|float|string
     {
         if ($this->emulateExecution) {
             return 0;
@@ -292,11 +283,11 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * Returns the average of the specified column values.
      * @param string $column the column name or expression.
      * Make sure you properly quote column names in the expression.
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
-     * @return int the average of the specified column values.
+     * @return int|float|string|null the average of the specified column values.
      */
-    public function average($column, $db = null)
+    public function average(string $column, ConnectionInterface $db = null): int|float|string|null
     {
         if ($this->emulateExecution) {
             return 0;
@@ -308,11 +299,11 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * Returns the minimum of the specified column values.
      * @param string $column the column name or expression.
      * Make sure you properly quote column names in the expression.
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
-     * @return int the minimum of the specified column values.
+     * @return int|float|string|null the minimum of the specified column values.
      */
-    public function min($column, $db = null)
+    public function min(string $column, ConnectionInterface $db = null): int|float|string|null
     {
         if ($this->emulateExecution) {
             return null;
@@ -324,11 +315,11 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * Returns the maximum of the specified column values.
      * @param string $column the column name or expression.
      * Make sure you properly quote column names in the expression.
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
-     * @return int the maximum of the specified column values.
+     * @return int|float|string|null the maximum of the specified column values.
      */
-    public function max($column, $db = null)
+    public function max(string $column, ConnectionInterface $db = null): int|float|string|null
     {
         if ($this->emulateExecution) {
             return null;
@@ -340,35 +331,35 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * Returns the query result as a scalar value.
      * The value returned will be the specified attribute in the first record of the query results.
      * @param string $attribute name of the attribute to select
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
-     * @return string the value of the specified attribute in the first record of the query result.
+     * @return mixed the value of the specified attribute in the first record of the query result.
      * Null is returned if the query result is empty.
      */
-    public function scalar($attribute, $db = null)
+    public function scalar(string $attribute, ConnectionInterface $db = null): mixed
     {
         if ($this->emulateExecution) {
             return null;
         }
 
         $record = $this->one($db);
-        if ($record !== null) {
-            return $record->hasAttribute($attribute) ? $record->$attribute : null;
+        if (is_array($record)) {
+            return $record[$attribute] ?? null;
         }
 
-        return null;
+        return $record !== null && $record->hasAttribute($attribute) ? $record->$attribute : null;
     }
 
     /**
      * Executes a script created by [[LuaScriptBuilder]]
-     * @param Connection|null $db the database connection used to execute the query.
+     * @param ConnectionInterface|null $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
      * @param string $type the type of the script to generate
-     * @param string $columnName
+     * @param string|null $columnName
      * @throws NotSupportedException
-     * @return array|bool|null|string
+     * @return mixed
      */
-    protected function executeScript($db, $type, $columnName = null)
+    protected function executeScript(?ConnectionInterface $db, string $type, ?string $columnName = null): mixed
     {
         if ($this->primaryModel !== null) {
             // lazy loading
@@ -393,11 +384,6 @@ class ActiveQuery extends Component implements ActiveQueryInterface
                 $this->filterByModels([$this->primaryModel]);
             }
         }
-
-        /**
-         * @var ActiveRecord $modelClass
-         * @phpstan-var ActiveRecord $modelClass
-         */
         $modelClass = $this->modelClass;
 
         if ($db === null) {
@@ -412,30 +398,52 @@ class ActiveQuery extends Component implements ActiveQueryInterface
                 || (isset($this->where[0]) && $this->where[0] === 'in' && $modelClass::isPrimaryKey((array) $this->where[1]))
             )
         ) {
-            return $this->findByPk($db, $type, $columnName);
+            return $this->findByPk($db, $this->where, $type, $columnName);
         }
 
         $method = 'build' . $type;
-        $script = $db->getLuaScriptBuilder()->$method($this, $columnName);
+        $builder = is_callable([$db, 'getLuaScriptBuilder']) ? $db->getLuaScriptBuilder() : new LuaScriptBuilder();
+        $script = $builder->$method($this, $columnName);
 
         return $db->executeCommand('EVAL', [$script, 0]);
     }
 
+    /** Returns the offset used by Redis queries. */
+    public function getOffsetValue(): int
+    {
+        if ($this->offset !== null && !is_int($this->offset)) {
+            throw new NotSupportedException('Redis ActiveRecord requires an integer offset.');
+        }
+
+        return max(0, $this->offset ?? 0);
+    }
+
+    /** Returns the limit used by Redis queries. */
+    public function getLimitValue(): ?int
+    {
+        if ($this->limit !== null && !is_int($this->limit)) {
+            throw new NotSupportedException('Redis ActiveRecord requires an integer limit.');
+        }
+
+        return $this->limit >= 0 ? $this->limit : null;
+    }
+
     /**
      * Fetch by pk if possible as this is much faster
-     * @param Connection $db the database connection used to execute the query.
+     * @param ConnectionInterface $db the database connection used to execute the query.
      * If this parameter is not given, the `db` application component will be used.
+     * @param array<mixed> $where the primary key condition
      * @param string $type the type of the script to generate
-     * @param string $columnName
-     * @return array|bool|null|string
+     * @param string|null $columnName
+     * @return array<mixed>|bool|int|float|string|null
      * @throws \yii\base\InvalidParamException
      * @throws \yii\base\NotSupportedException
      */
-    private function findByPk($db, $type, $columnName = null)
+    private function findByPk(ConnectionInterface $db, array $where, string $type, ?string $columnName = null): array|bool|int|float|string|null
     {
         $needSort = !empty($this->orderBy) && in_array($type, ['All', 'One', 'Column']);
         if ($needSort) {
-            if (!is_array($this->orderBy) || count($this->orderBy) > 1) {
+            if (count($this->orderBy) > 1) {
                 throw new NotSupportedException(
                     'orderBy by multiple columns is not currently supported by redis ActiveRecord.'
                 );
@@ -452,32 +460,27 @@ class ActiveQuery extends Component implements ActiveQueryInterface
             }
         }
 
-        if (isset($this->where[0]) && $this->where[0] === 'in') {
-            $pks = (array) $this->where[2];
-        } elseif (count($this->where) == 1) {
-            $pks = (array) reset($this->where);
+        if (isset($where[0]) && $where[0] === 'in') {
+            $pks = (array) $where[2];
+        } elseif (count($where) === 1) {
+            $pks = (array) reset($where);
         } else {
-            foreach ($this->where as $values) {
+            foreach ($where as $values) {
                 if (is_array($values)) {
                     // TODO support composite IN for composite PK
                     throw new NotSupportedException('Find by composite PK is not supported by redis ActiveRecord.');
                 }
             }
-            $pks = [$this->where];
+            $pks = [$where];
         }
-
-        /**
-         * @var ActiveRecord $modelClass
-         * @phpstan-var ActiveRecord $modelClass
-         */
         $modelClass = $this->modelClass;
 
         if ($type === 'Count') {
             $start = 0;
             $limit = null;
         } else {
-            $start = ($this->offset === null || $this->offset < 0) ? 0 : $this->offset;
-            $limit = ($this->limit < 0) ? null : $this->limit;
+            $start = $this->getOffsetValue();
+            $limit = $this->getLimitValue();
         }
         $i = 0;
         $data = [];
@@ -535,7 +538,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
                 foreach ($data as $dataRow) {
                     $c = count($dataRow);
                     for ($i = 0; $i < $c;) {
-                        if ($dataRow[$i++] == $columnName) {
+                        if ($dataRow[$i++] === $columnName) {
                             $sum += $dataRow[$i];
                             break;
                         }
@@ -550,20 +553,20 @@ class ActiveQuery extends Component implements ActiveQueryInterface
                     $count++;
                     $c = count($dataRow);
                     for ($i = 0; $i < $c;) {
-                        if ($dataRow[$i++] == $columnName) {
+                        if ($dataRow[$i++] === $columnName) {
                             $sum += $dataRow[$i];
                             break;
                         }
                     }
                 }
 
-                return $sum / $count;
+                return $count === 0 ? null : $sum / $count;
             case 'Min':
                 $min = null;
                 foreach ($data as $dataRow) {
                     $c = count($dataRow);
                     for ($i = 0; $i < $c;) {
-                        if ($dataRow[$i++] == $columnName && ($min == null || $dataRow[$i] < $min)) {
+                        if ($dataRow[$i++] === $columnName && ($min === null || $dataRow[$i] < $min)) {
                             $min = $dataRow[$i];
                             break;
                         }
@@ -576,7 +579,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
                 foreach ($data as $dataRow) {
                     $c = count($dataRow);
                     for ($i = 0; $i < $c;) {
-                        if ($dataRow[$i++] == $columnName && ($max == null || $dataRow[$i] > $max)) {
+                        if ($dataRow[$i++] === $columnName && ($max === null || $dataRow[$i] > $max)) {
                             $max = $dataRow[$i];
                             break;
                         }

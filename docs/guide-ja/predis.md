@@ -2,9 +2,9 @@ Yii 2 Redis キャッシュ、セッションおよびアクティブレコー�
 ===============================================
 ## アプリケーションを構成する
 
-このエクステンションを使用するためには、アプリケーション構成情報で [[yii\redis\predis\PredisConnection]] クラスを構成する必要があります。
+このエクステンションを使用するためには、アプリケーション構成情報で [[yii\redis\Connection]] クラスを構成する必要があります。
 
-> Warning: yii\redis\predis\PredisConnection クラスは redis-cluster 接続をサポートしますが、*cache*、*session*、*ActiveRecord*、*mutex* コンポーネント インタフェースのサポートは提供しません。
+> Warning: yii\redis\Connection クラスは redis-cluster 接続をサポートしますが、*cache*、*session*、*ActiveRecord*、*mutex* コンポーネント インタフェースのサポートは提供しません。
 
 ### standalone
 ```php
@@ -12,7 +12,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => 'tcp://redis:6379',
             'options' => [
                 'parameters' => [
@@ -34,7 +34,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => [
                 'tcp://redis-node-1:26379',
                 'tcp://redis-node-2:26379',

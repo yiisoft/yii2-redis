@@ -2,9 +2,9 @@ Redis Cache、Session 和 ActiveRecord 的“Predis”
 ===============================================
 ## 配置应用程序
 
-使用此扩展时，需要在你的应用程序配置中配置 [[yii\redis\predis\PredisConnection]] 类：
+使用此扩展时，需要在你的应用程序配置中配置 [[yii\redis\Connection]] 类：
 
-> Warning: yii\redis\predis\PredisConnection 类支持 redis-cluster 连接，但是不提供对 *cache*、*session*、*​​ActiveRecord*、*mutex* 组件接口的支持。
+> Warning: yii\redis\Connection 类支持 redis-cluster 连接，但是不提供对 *cache*、*session*、*​​ActiveRecord*、*mutex* 组件接口的支持。
 
 ### standalone
 ```php
@@ -12,7 +12,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => 'tcp://redis:6379',
             'options' => [
                 'parameters' => [
@@ -34,7 +34,7 @@ return [
     //....
     'components' => [
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => [
                 'tcp://redis-node-1:26379',
                 'tcp://redis-node-2:26379',

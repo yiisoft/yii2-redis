@@ -6,11 +6,13 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yii\redis;
 
+use Predis\Response\ServerException;
 use yii\db\Exception;
 use yii\di\Instance;
-use yii\redis\Predis\PredisConnection;
 
 /**
  * Redis Cache implements a cache application component based on [redis](https://redis.io/) key-value store.
@@ -102,21 +104,21 @@ use yii\redis\Predis\PredisConnection;
 class Cache extends \yii\caching\Cache
 {
     /**
-     * @var ConnectionInterface|string|array the Redis [[Connection]] object or the application component ID of the Redis [[Connection]].
+     * @var ConnectionInterface|Instance|string|array<string, mixed> the Redis [[Connection]] object or the application component ID of the Redis [[Connection]].
      * This can also be an array that is used to create a redis [[Connection]] instance in case you do not want do configure
      * redis connection as an application component.
      * After the Cache object is created, if you want to change this property, you should only assign it
      * with a Redis [[Connection]] object.
      */
-    public $redis = 'redis';
+    public ConnectionInterface|Instance|array|string $redis = 'redis';
     /**
      * @var bool whether to enable read / get from redis replicas.
      * @since 2.0.8
      * @see $replicas
      */
-    public $enableReplicas = false;
+    public bool $enableReplicas = false;
     /**
-     * @var array the Redis [[Connection]] configurations for redis replicas.
+     * @var list<ConnectionInterface|Instance|string|array<string, mixed>> the Redis [[Connection]] configurations for redis replicas.
      * Each entry is a class configuration, which will be used to instantiate a replica connection.
      * The default class is [[Connection|yii\redis\Connection]]. You should at least provide a hostname.
      *
@@ -133,14 +135,14 @@ class Cache extends \yii\caching\Cache
      * @since 2.0.8
      * @see $enableReplicas
      */
-    public $replicas = [];
+    public array $replicas = [];
     /**
      * @var bool|null force cluster mode, don't check on every request. If this is null, cluster mode will be checked
      * once per request whenever the cache is accessed. To disable the check, set to true if cluster mode
      * should be enabled, or false if it should be disabled.
      * @since 2.0.11
      */
-    public $forceClusterMode = false;
+    public ?bool $forceClusterMode = false;
     /**
      * @var bool whether redis [[Connection::$database|database]] is shared and can contain other data than cache.
      * Setting this to `true` will change [[flush()]] behavior - instead of using [`FLUSHDB`](https://redis.io/commands/flushdb)
@@ -149,20 +151,20 @@ class Cache extends \yii\caching\Cache
      * recommended to use separate database for cache and leave this value as `false`.
      * @since 2.0.12
      */
-    public $shareDatabase = false;
+    public bool $shareDatabase = false;
 
     /**
      * @var ConnectionInterface currently active connection.
      */
-    private $_replica;
+    private ?ConnectionInterface $_replica = null;
     /**
      * @var bool remember if redis is in cluster mode for the whole request
      */
-    private $_isCluster;
+    private ?bool $_isCluster = null;
     /**
      * @var bool if hash tags were supplied for a MGET/MSET operation
      */
-    private $_hashTagAvailable = false;
+    private bool $_hashTagAvailable = false;
 
 
     /**
@@ -170,10 +172,20 @@ class Cache extends \yii\caching\Cache
      * This method will initialize the [[redis]] property to make sure it refers to a valid redis connection.
      * @throws \yii\base\InvalidConfigException if [[redis]] is invalid.
      */
-    public function init()
+    public function init(): void
     {
         parent::init();
-        $this->redis = Instance::ensure($this->redis, ConnectionInterface::class);
+        $this->getRedis();
+    }
+
+    public function getRedis(): ConnectionInterface
+    {
+        if (!$this->redis instanceof ConnectionInterface) {
+            $config = is_array($this->redis) ? $this->redis + ['class' => Connection::class] : $this->redis;
+            $this->redis = Instance::ensure($config, ConnectionInterface::class);
+        }
+
+        return $this->redis;
     }
 
     /**
@@ -186,15 +198,15 @@ class Cache extends \yii\caching\Cache
      * a complex data structure consisting of factors representing the key.
      * @return bool true if a value exists in cache, false if the value is not in the cache or expired.
      */
-    public function exists($key)
+    public function exists($key): bool
     {
-        return (bool) $this->redis->executeCommand('EXISTS', [$this->buildKey($key)]);
+        return (bool) $this->getRedis()->executeCommand('EXISTS', [$this->buildKey($key)]);
     }
 
     /**
      * @inheritdoc
      */
-    protected function getValue($key)
+    protected function getValue($key): string|false
     {
         $value = $this->getReplica()->executeCommand('GET', [$key]);
         if ($value === null) {
@@ -205,9 +217,10 @@ class Cache extends \yii\caching\Cache
     }
 
     /**
-     * @inheritdoc
+     * @param list<string> $keys
+     * @return array<string, string|null|false>
      */
-    protected function getValues($keys)
+    protected function getValues($keys): array
     {
         if ($this->isCluster && !$this->_hashTagAvailable) {
             return parent::getValues($keys);
@@ -225,7 +238,7 @@ class Cache extends \yii\caching\Cache
         return $result;
     }
 
-    public function buildKey($key)
+    public function buildKey($key): string
     {
         if (
             is_string($key)
@@ -241,26 +254,37 @@ class Cache extends \yii\caching\Cache
     }
 
     /**
-     * @inheritdoc
+     * @param string $key
+     * @param mixed $value
+     * @param int|float $expire
      */
-    protected function setValue($key, $value, $expire)
+    protected function setValue($key, $value, $expire): bool
     {
         if ($expire == 0) {
-            return (bool) $this->redis->executeCommand('SET', [$key, $value]);
+            return (bool) $this->getRedis()->executeCommand('SET', [$key, $value]);
         }
 
         $expire = (int) ($expire * 1000);
 
-        return (bool) $this->redis->executeCommand('SET', [$key, $value, 'PX', $expire]);
+        return (bool) $this->getRedis()->executeCommand('SET', [$key, $value, 'PX', $expire]);
     }
 
     /**
-     * @inheritdoc
+     * @param array<string, mixed> $data
+     * @param int|float $expire
+     * @return list<string>
      */
-    protected function setValues($data, $expire)
+    protected function setValues($data, $expire): array
     {
         if ($this->isCluster && !$this->_hashTagAvailable) {
-            return parent::setValues($data, $expire);
+            $failedKeys = [];
+            foreach ($data as $key => $value) {
+                if (!$this->setValue($key, $value, $expire)) {
+                    $failedKeys[] = $key;
+                }
+            }
+
+            return $failedKeys;
         }
 
         $args = [];
@@ -271,17 +295,17 @@ class Cache extends \yii\caching\Cache
 
         $failedKeys = [];
         if ($expire == 0) {
-            $this->redis->executeCommand('MSET', $args);
+            $this->getRedis()->executeCommand('MSET', $args);
         } else {
             $expire = (int) ($expire * 1000);
-            $this->redis->executeCommand('MULTI');
-            $this->redis->executeCommand('MSET', $args);
+            $this->getRedis()->executeCommand('MULTI');
+            $this->getRedis()->executeCommand('MSET', $args);
             $index = [];
             foreach ($data as $key => $value) {
-                $this->redis->executeCommand('PEXPIRE', [$key, $expire]);
+                $this->getRedis()->executeCommand('PEXPIRE', [$key, $expire]);
                 $index[] = $key;
             }
-            $result = $this->redis->executeCommand('EXEC');
+            $result = $this->getRedis()->executeCommand('EXEC');
             array_shift($result);
             foreach ($result as $i => $r) {
                 if ($r != 1) {
@@ -303,7 +327,7 @@ class Cache extends \yii\caching\Cache
      * @return bool whether redis is running in cluster mode or not
      * @since 2.0.11
      */
-    public function getIsCluster()
+    public function getIsCluster(): bool
     {
         if ($this->forceClusterMode !== null) {
             return $this->forceClusterMode;
@@ -312,9 +336,9 @@ class Cache extends \yii\caching\Cache
         if ($this->_isCluster === null) {
             $this->_isCluster = false;
             try {
-                $this->redis->executeCommand('CLUSTER INFO');
+                $this->getRedis()->executeCommand('CLUSTER INFO');
                 $this->_isCluster = true;
-            } catch (Exception $exception) {
+            } catch (Exception | ServerException) {
                 // if redis is running without cluster support, this command results in:
                 // `ERR This instance has cluster support disabled`
                 // and [[Connection::executeCommand]] throws an exception
@@ -328,58 +352,57 @@ class Cache extends \yii\caching\Cache
     /**
      * @inheritdoc
      */
-    protected function addValue($key, $value, $expire)
+    protected function addValue($key, $value, $expire): bool
     {
         if ($expire == 0) {
-            return (bool) $this->redis->executeCommand('SET', [$key, $value, 'NX']);
+            return (bool) $this->getRedis()->executeCommand('SET', [$key, $value, 'NX']);
         }
 
         $expire = (int) ($expire * 1000);
 
-        return (bool) $this->redis->executeCommand('SET', [$key, $value, 'PX', $expire, 'NX']);
+        return (bool) $this->getRedis()->executeCommand('SET', [$key, $value, 'PX', $expire, 'NX']);
     }
 
     /**
      * @inheritdoc
      */
-    protected function deleteValue($key)
+    protected function deleteValue($key): bool
     {
-        return (bool) $this->redis->executeCommand('DEL', [$key]);
+        return (bool) $this->getRedis()->executeCommand('DEL', [$key]);
     }
 
     /**
      * @inheritdoc
      */
-    protected function flushValues()
+    protected function flushValues(): bool
     {
         if ($this->shareDatabase) {
             $cursor = 0;
             do {
-                list($cursor, $keys) = $this->redis->scan($cursor, 'MATCH', $this->keyPrefix . '*');
+                list($cursor, $keys) = $this->getRedis()->scan($cursor, 'MATCH', $this->keyPrefix . '*');
                 $cursor = (int) $cursor;
                 if (!empty($keys)) {
-                    $this->redis->executeCommand('DEL', $keys);
+                    $this->getRedis()->executeCommand('DEL', $keys);
                 }
             } while ($cursor !== 0);
 
             return true;
         }
 
-        return $this->redis->executeCommand('FLUSHDB');
+        return (bool) $this->getRedis()->executeCommand('FLUSHDB');
     }
 
     /**
      * It will return the current Replica Redis [[Connection]], and fall back to default [[redis]] [[Connection]]
      * defined in this instance. Only used in getValue() and getValues().
      * @since 2.0.8
-     * @return array|string|ConnectionInterface
+     * @return ConnectionInterface
      * @throws \yii\base\InvalidConfigException
      */
-    protected function getReplica()
+    protected function getReplica(): ConnectionInterface
     {
-        // @NOTE Predis uses its own implementation of balancing
-        if ($this->enableReplicas === false || $this->redis instanceof PredisConnection) {
-            return $this->redis;
+        if (!$this->enableReplicas) {
+            return $this->getRedis();
         }
 
         if ($this->_replica !== null) {
@@ -387,13 +410,16 @@ class Cache extends \yii\caching\Cache
         }
 
         if (empty($this->replicas)) {
-            return $this->_replica = $this->redis;
+            return $this->_replica = $this->getRedis();
         }
 
         $replicas = $this->replicas;
         shuffle($replicas);
-        $config = array_shift($replicas);
-        $this->_replica = Instance::ensure($config, Connection::class);
-        return $this->_replica;
+        $config = $replicas[0];
+        if (is_array($config)) {
+            $config += ['class' => Connection::class];
+        }
+
+        return $this->_replica = Instance::ensure($config, ConnectionInterface::class);
     }
 }

@@ -6,8 +6,15 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use yii\base\InvalidConfigException;
+use yii\base\NotSupportedException;
+use yii\db\Expression;
 use yii\redis\ActiveQuery;
 use yii\redis\Connection;
 use yii\redis\LuaScriptBuilder;
@@ -20,57 +27,43 @@ use yiiunit\extensions\redis\data\ar\Item;
 use yiiunit\extensions\redis\data\ar\OrderItemWithNullFK;
 use yiiunit\extensions\redis\data\ar\OrderWithNullFK;
 
-/**
- * @group redis
- */
-class ActiveRecordTest extends TestCase
+#[Group('redis')]
+final class ActiveRecordTest extends TestCase
 {
     use ActiveRecordTestTrait;
 
-    /**
-     * @return string
-     */
-    public function getCustomerClass()
+    /** @return class-string<Customer> */
+    public function getCustomerClass(): string
     {
         return Customer::class;
     }
 
-    /**
-     * @return string
-     */
-    public function getItemClass()
+    /** @return class-string<Item> */
+    public function getItemClass(): string
     {
         return Item::class;
     }
 
-    /**
-     * @return string
-     */
-    public function getOrderClass()
+    /** @return class-string<Order> */
+    public function getOrderClass(): string
     {
         return Order::class;
     }
 
-    /**
-     * @return string
-     */
-    public function getOrderItemClass()
+    /** @return class-string<OrderItem> */
+    public function getOrderItemClass(): string
     {
         return OrderItem::class;
     }
 
-    /**
-     * @return string
-     */
-    public function getOrderWithNullFKClass()
+    /** @return class-string<OrderWithNullFK> */
+    public function getOrderWithNullFKClass(): string
     {
         return OrderWithNullFK::class;
     }
 
-    /**
-     * @return string
-     */
-    public function getOrderItemWithNullFKmClass()
+    /** @return class-string<OrderItemWithNullFK> */
+    public function getOrderItemWithNullFKmClass(): string
     {
         return OrderItemWithNullFK::class;
     }
@@ -78,7 +71,7 @@ class ActiveRecordTest extends TestCase
     /**
      * @return array<string, array{0: array<int, array<string, int|string>>, 1: array<string, int>, 2: string, 3: array<int, string>, 4: bool}>
      */
-    public function orderByOnReplicaProvider(): array
+    public static function orderByOnReplicaProvider(): array
     {
         $numeric = [
             ['name' => 'user1', 'status' => 2],
@@ -134,11 +127,11 @@ class ActiveRecordTest extends TestCase
     }
 
     /**
-     * @dataProvider orderByOnReplicaProvider
      * @param array<int, array<string, int|string>> $rows
      * @param array<string, int> $orderBy
      * @param array<int, string> $expected
      */
+    #[DataProvider('orderByOnReplicaProvider')]
     public function testOrderByOnReadOnlyReplica(array $rows, array $orderBy, string $column, array $expected, bool $denySortRo): void
     {
         [$master, $replica] = $this->openOrderReplica();
@@ -332,12 +325,140 @@ class ActiveRecordTest extends TestCase
         $orderItem->save(false);
     }
 
+    public function testPrimaryKeyQueriesSupportOrderingAndAggregates(): void
+    {
+        $query = Customer::find()->where(['id' => [3, 1, 2]]);
+        self::assertSame(['user3', 'user2', 'user1'], (clone $query)->orderBy(['name' => SORT_DESC])->column('name'));
+        self::assertSame(['user1', 'user2', 'user3'], (clone $query)->orderBy(['name' => SORT_ASC])->column('name'));
+        self::assertSame('user1', (clone $query)->asArray()->orderBy('name')->scalar('name'));
+        self::assertSame(3, (clone $query)->count());
+        self::assertSame(4, (clone $query)->sum('status'));
+        self::assertSame(4 / 3, (clone $query)->average('status'));
+        self::assertSame('1', (clone $query)->min('status'));
+        self::assertSame('2', (clone $query)->max('status'));
+        self::assertSame(['user1'], (clone $query)->offset(1)->limit(1)->column('name'));
+    }
+
+    public function testAverageOfMissingPrimaryKeysIsNull(): void
+    {
+        self::assertNull(Customer::find()->where(['id' => [1001, 1002]])->average('status'));
+    }
+
+    public function testActiveRecordUsesConfiguredRedisByDefault(): void
+    {
+        self::assertSame(\Yii::$app->get('redis'), \yii\redis\ActiveRecord::getDb());
+
+        $this->expectException(InvalidConfigException::class);
+        (new \yii\redis\ActiveRecord())->attributes();
+    }
+
+    public function testInsertCanBeRejectedByBeforeInsertEvent(): void
+    {
+        $customer = new Customer(['email' => 'rejected@example.com']);
+        $customer->on(Customer::EVENT_BEFORE_INSERT, static function (\yii\base\ModelEvent $event): void {
+            $event->isValid = false;
+        });
+
+        self::assertFalse($customer->insert(false));
+        self::assertNull(Customer::findOne(['email' => 'rejected@example.com']));
+    }
+
+    public function testInsertStopsWhenValidationFails(): void
+    {
+        $customer = new Customer();
+        $customer->on(Customer::EVENT_BEFORE_VALIDATE, static function (\yii\base\ModelEvent $event): void {
+            $event->isValid = false;
+        });
+
+        self::assertFalse($customer->insert());
+        self::assertTrue($customer->getIsNewRecord());
+    }
+
+    public function testLoadingThroughASingleRelation(): void
+    {
+        $order = Order::findOne(2);
+        self::assertInstanceOf(Order::class, $order);
+        $relatedOrders = $order->hasMany(Order::class, ['customer_id' => 'id'])->via('customer')->all();
+
+        self::assertCount(2, $relatedOrders);
+        self::assertTrue($order->isRelationPopulated('customer'));
+    }
+
+    public function testLoadingThroughAJunctionQuery(): void
+    {
+        $order = Order::findOne(2);
+        self::assertInstanceOf(Order::class, $order);
+        $items = $order->hasMany(Item::class, ['id' => 'item_id']);
+        $items->via = $order->hasMany(OrderItem::class, ['order_id' => 'id']);
+
+        self::assertSame(['Cars', 'Ice Age', 'Toy Story'], $items->orderBy('name')->column('name'));
+    }
+
+    public function testOrderByWithAnIndexedColumnList(): void
+    {
+        $query = Customer::find();
+        $query->orderBy = ['name'];
+        self::assertSame(['user1', 'user2', 'user3'], $query->column('name'));
+        self::assertSame(
+            ['user1', 'user3'],
+            $query->where(['id' => [3, 1]])->column('name'),
+        );
+    }
+
+    public function testCompositePrimaryKeyLookupRejectsArraysInHashConditions(): void
+    {
+        $this->expectException(NotSupportedException::class);
+        OrderItem::find()->where(['order_id' => [1, 2], 'item_id' => 1])->all();
+    }
+
+    public function testCustomQueryReportsAnUnknownPrimaryKeyFetchMode(): void
+    {
+        $query = new class(Customer::class) extends ActiveQuery {
+            public function executeUnknownMode(): mixed
+            {
+                return $this->executeScript(null, 'Unknown');
+            }
+        };
+
+        $this->expectException(\yii\base\InvalidParamException::class);
+        $query->where(['id' => 1])->executeUnknownMode();
+    }
+
+    public function testPrimaryKeyOrderingRejectsMultipleColumns(): void
+    {
+        $this->expectException(NotSupportedException::class);
+        Customer::find()->where(['id' => [1, 2]])->orderBy(['status' => SORT_ASC, 'name' => SORT_ASC])->all();
+    }
+
+    public function testScanOrderingRejectsMultipleColumns(): void
+    {
+        $this->expectException(NotSupportedException::class);
+        Customer::find()->orderBy(['status' => SORT_ASC, 'name' => SORT_ASC])->all();
+    }
+
+    public function testRedisDoesNotAcceptSqlLimitExpressions(): void
+    {
+        $this->expectException(NotSupportedException::class);
+        Customer::find()->limit(new Expression('1'))->all();
+    }
+
+    public function testRedisDoesNotAcceptSqlOffsetExpressions(): void
+    {
+        $this->expectException(NotSupportedException::class);
+        Customer::find()->where(['id' => [1, 2]])->offset(new Expression('1'))->all();
+    }
+
+    public function testUpdatingNoAttributesDoesNotWrite(): void
+    {
+        self::assertSame(0, Customer::updateAll([], ['id' => 1]));
+        self::assertSame(0, Customer::updateAllCounters([], ['id' => 1]));
+    }
+
     /**
      * overridden because null values are not part of the asArray result in redis
      */
     public function testFindAsArray(): void
     {
-        /* @var $customerClass \yii\db\ActiveRecordInterface */
         $customerClass = $this->getCustomerClass();
 
         // asArray
@@ -351,7 +472,7 @@ class ActiveRecordTest extends TestCase
         ], $customer);
 
         // find all asArray
-        $customers = $customerClass::find()->asArray()->all();
+        $customers = self::requireRows($customerClass::find()->asArray()->all());
         $this->assertCount(3, $customers);
         $this->assertArrayHasKey('id', $customers[0]);
         $this->assertArrayHasKey('name', $customers[0]);
@@ -405,7 +526,7 @@ class ActiveRecordTest extends TestCase
     public function testFilterWhere(): void
     {
         // should work with hash format
-        $query = new ActiveQuery('dummy');
+        $query = new ActiveQuery(Customer::class);
         $query->filterWhere([
             'id' => 0,
             'title' => '   ',
@@ -420,7 +541,7 @@ class ActiveRecordTest extends TestCase
         $this->assertEquals(['id' => 0], $query->where);
 
         // should work with operator format
-        $query = new ActiveQuery('dummy');
+        $query = new ActiveQuery(Customer::class);
         $condition = ['like', 'name', 'Alex'];
         $query->filterWhere($condition);
         $this->assertEquals($condition, $query->where);
@@ -467,7 +588,7 @@ class ActiveRecordTest extends TestCase
 
     public function testFilterWhereRecursively(): void
     {
-        $query = new ActiveQuery('dummy');
+        $query = new ActiveQuery(Customer::class);
         $query->filterWhere(['and', ['like', 'name', ''], ['like', 'title', ''], ['id' => 1], ['not', ['like', 'name', '']]]);
         $this->assertEquals(['and', ['id' => 1]], $query->where);
     }
@@ -495,7 +616,6 @@ class ActiveRecordTest extends TestCase
         $this->assertEquals(6, $customer->id);
 
 
-        /** @var Customer $customer */
         $customer = Customer::findOne(4);
         $this->assertNotNull($customer);
         $this->assertEquals('user4', $customer->name);
@@ -611,48 +731,42 @@ class ActiveRecordTest extends TestCase
 
     public function testNotCondition(): void
     {
-        /* @var $orderClass \yii\db\ActiveRecordInterface */
         $orderClass = $this->getOrderClass();
 
-        /* @var $this TestCase|ActiveRecordTestTrait */
-        $orders = $orderClass::find()->where(['not', ['customer_id' => 2]])->all();
+        $orders = self::requireRecords($orderClass, $orderClass::find()->where(['not', ['customer_id' => 2]])->all());
         $this->assertCount(1, $orders);
         $this->assertEquals(1, $orders[0]['customer_id']);
     }
 
     public function testBetweenCondition(): void
     {
-        /* @var $orderClass \yii\db\ActiveRecordInterface */
         $orderClass = $this->getOrderClass();
 
-        /* @var $this TestCase|ActiveRecordTestTrait */
-        $orders = $orderClass::find()->where(['between', 'total', 30, 50])->all();
+        $orders = self::requireRecords($orderClass, $orderClass::find()->where(['between', 'total', 30, 50])->all());
         $this->assertCount(2, $orders);
         $this->assertEquals(2, $orders[0]['customer_id']);
         $this->assertEquals(2, $orders[1]['customer_id']);
 
-        $orders = $orderClass::find()->where(['not between', 'total', 30, 50])->all();
+        $orders = self::requireRecords($orderClass, $orderClass::find()->where(['not between', 'total', 30, 50])->all());
         $this->assertCount(1, $orders);
         $this->assertEquals(1, $orders[0]['customer_id']);
     }
 
     public function testInCondition(): void
     {
-        /* @var $orderClass \yii\db\ActiveRecordInterface */
         $orderClass = $this->getOrderClass();
 
-        /* @var $this TestCase|ActiveRecordTestTrait */
         $orders = $orderClass::find()->where(['in', 'customer_id', [1, 2]])->all();
         $this->assertCount(3, $orders);
 
         $orders = $orderClass::find()->where(['not in', 'customer_id', [1, 2]])->all();
         $this->assertCount(0, $orders);
 
-        $orders = $orderClass::find()->where(['in', 'customer_id', [1]])->all();
+        $orders = self::requireRecords($orderClass, $orderClass::find()->where(['in', 'customer_id', [1]])->all());
         $this->assertCount(1, $orders);
         $this->assertEquals(1, $orders[0]['customer_id']);
 
-        $orders = $orderClass::find()->where(['in', 'customer_id', [2]])->all();
+        $orders = self::requireRecords($orderClass, $orderClass::find()->where(['in', 'customer_id', [2]])->all());
         $this->assertCount(2, $orders);
         $this->assertEquals(2, $orders[0]['customer_id']);
         $this->assertEquals(2, $orders[1]['customer_id']);
@@ -660,7 +774,6 @@ class ActiveRecordTest extends TestCase
 
     public function testCountQuery(): void
     {
-        /* @var $itemClass \yii\db\ActiveRecordInterface */
         $itemClass = $this->getItemClass();
 
         $query = $itemClass::find();
@@ -674,7 +787,8 @@ class ActiveRecordTest extends TestCase
         $this->assertEquals(2, $query->count());
     }
 
-    public function illegalValuesForWhere(): array
+    /** @return list<array{array{id: array<mixed>}, list<string>, 2?: list<string>}> */
+    public static function illegalValuesForWhere(): array
     {
         return [
             [['id' => ["' .. redis.call('FLUSHALL') .. '" => 1]], ["'\\' .. redis.call(\\'FLUSHALL\\') .. \\'", 'rediscallFLUSHALL']],
@@ -692,11 +806,13 @@ class ActiveRecordTest extends TestCase
     }
 
     /**
-     * @dataProvider illegalValuesForWhere
+     * @param array{id: array<mixed>} $filterWithInjection
+     * @param list<string> $expectedStrings
+     * @param list<string> $unexpectedStrings
      */
-    public function testValueEscapingInWhere($filterWithInjection, $expectedStrings, $unexpectedStrings = []): void
+    #[DataProvider('illegalValuesForWhere')]
+    public function testValueEscapingInWhere(array $filterWithInjection, array $expectedStrings, array $unexpectedStrings = []): void
     {
-        /* @var $itemClass \yii\db\ActiveRecordInterface */
         $itemClass = $this->getItemClass();
 
         $query = $itemClass::find()->where($filterWithInjection['id']);
@@ -711,7 +827,8 @@ class ActiveRecordTest extends TestCase
         }
     }
 
-    public function illegalValuesForFindByCondition(): array
+    /** @return list<array{array{id: array<mixed>}, list<string>, 2?: list<string>}> */
+    public static function illegalValuesForFindByCondition(): array
     {
         return [
             // code injection
@@ -747,11 +864,13 @@ class ActiveRecordTest extends TestCase
     }
 
     /**
-     * @dataProvider illegalValuesForFindByCondition
+     * @param array{id: array<mixed>} $filterWithInjection
+     * @param list<string> $expectedStrings
+     * @param list<string> $unexpectedStrings
      */
-    public function testValueEscapingInFindByCondition($filterWithInjection, $expectedStrings, $unexpectedStrings = []): void
+    #[DataProvider('illegalValuesForFindByCondition')]
+    public function testValueEscapingInFindByCondition(array $filterWithInjection, array $expectedStrings, array $unexpectedStrings = []): void
     {
-        /* @var $itemClass \yii\db\ActiveRecordInterface */
         $itemClass = $this->getItemClass();
 
         $query = $this->invokeMethod(new $itemClass(), 'findByCondition', [$filterWithInjection['id']]);
@@ -771,27 +890,25 @@ class ActiveRecordTest extends TestCase
 
     public function testCompareCondition(): void
     {
-        /* @var $orderClass \yii\db\ActiveRecordInterface */
         $orderClass = $this->getOrderClass();
 
-        /* @var $this TestCase|ActiveRecordTestTrait */
-        $orders = $orderClass::find()->where(['>', 'total', 30])->all();
+        $orders = self::requireRecords($orderClass, $orderClass::find()->where(['>', 'total', 30])->all());
         $this->assertCount(3, $orders);
         $this->assertEquals(1, $orders[0]['customer_id']);
         $this->assertEquals(2, $orders[1]['customer_id']);
         $this->assertEquals(2, $orders[2]['customer_id']);
 
-        $orders = $orderClass::find()->where(['>=', 'total', 40])->all();
+        $orders = self::requireRecords($orderClass, $orderClass::find()->where(['>=', 'total', 40])->all());
         $this->assertCount(2, $orders);
         $this->assertEquals(1, $orders[0]['customer_id']);
         $this->assertEquals(2, $orders[1]['customer_id']);
 
-        $orders = $orderClass::find()->where(['<', 'total', 41])->all();
+        $orders = self::requireRecords($orderClass, $orderClass::find()->where(['<', 'total', 41])->all());
         $this->assertCount(2, $orders);
         $this->assertEquals(2, $orders[0]['customer_id']);
         $this->assertEquals(2, $orders[1]['customer_id']);
 
-        $orders = $orderClass::find()->where(['<=', 'total', 40])->all();
+        $orders = self::requireRecords($orderClass, $orderClass::find()->where(['<=', 'total', 40])->all());
         $this->assertCount(2, $orders);
         $this->assertEquals(2, $orders[0]['customer_id']);
         $this->assertEquals(2, $orders[1]['customer_id']);
@@ -799,20 +916,18 @@ class ActiveRecordTest extends TestCase
 
     public function testStringCompareCondition(): void
     {
-        /* @var $itemClass \yii\db\ActiveRecordInterface */
         $itemClass = $this->getItemClass();
 
-        /* @var $this TestCase|ActiveRecordTestTrait */
-        $items = $itemClass::find()->where(['>', 'name', 'A'])->all();
+        $items = self::requireRecords($itemClass, $itemClass::find()->where(['>', 'name', 'A'])->all());
         $this->assertCount(5, $items);
         $this->assertSame('Agile Web Application Development with Yii1.1 and PHP5', $items[0]['name']);
 
-        $items = $itemClass::find()->where(['>=', 'name', 'Ice Age'])->all();
+        $items = self::requireRecords($itemClass, $itemClass::find()->where(['>=', 'name', 'Ice Age'])->all());
         $this->assertCount(3, $items);
         $this->assertSame('Yii 1.1 Application Development Cookbook', $items[0]['name']);
         $this->assertSame('Toy Story', $items[2]['name']);
 
-        $items = $itemClass::find()->where(['<', 'name', 'Cars'])->all();
+        $items = self::requireRecords($itemClass, $itemClass::find()->where(['<', 'name', 'Cars'])->all());
         $this->assertCount(1, $items);
         $this->assertSame('Agile Web Application Development with Yii1.1 and PHP5', $items[0]['name']);
 
@@ -822,13 +937,10 @@ class ActiveRecordTest extends TestCase
 
     public function testFind(): void
     {
-        /* @var $customerClass \yii\db\ActiveRecordInterface|string */
         $customerClass = $this->getCustomerClass();
 
         // find one
-        /* @var $this TestCase|ActiveRecordTestTrait */
         $result = $customerClass::find();
-        $this->assertInstanceOf('\\yii\\db\\ActiveQueryInterface', $result);
         $customer = $result->one();
         $this->assertInstanceOf($customerClass, $customer);
 

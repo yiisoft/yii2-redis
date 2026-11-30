@@ -12,6 +12,19 @@ if you want to upgrade from version A to version C and there is
 version B between A and C, you need to follow the instructions
 for both A and B.
 
+Upgrade from 3.0.0
+-----------------------------------------
+
+* The extension requires PHP 8.3 or later. Check method signatures and property types in
+  subclasses when upgrading, including model overrides such as `attributes(): array`
+  and `find(): ActiveQuery`.
+* Replace `yii\redis\Predis\PredisConnection` with `yii\redis\Connection` in configuration and imports.
+  Keep the existing `parameters` and `options`. The same class accepts the traditional Yii settings. Use
+  `getClient()` for direct access to Predis. For Redis Cluster, configure the seed
+  nodes and the native cluster strategy as described in the [Predis guide](docs/guide/predis.md).
+* TLS stream options can be supplied through `contextOptions['ssl']`. For additional
+  stream configuration, configure a Predis connection factory.
+
 Upgrade from 2.1.0
 ------------------
 * Retry handling in `PredisConnection` now relies on `predis` built-in retry policies. The

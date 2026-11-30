@@ -10,7 +10,7 @@ return [
     'components' => [
         // ...
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => 'tcp://redis:6379',
             // ...
         ],
@@ -31,7 +31,7 @@ return [
         'cache' => [
             'class' => 'yii\redis\Cache',
             'redis' => [
-                'class' => 'yii\redis\predis\PredisConnection',
+                'class' => 'yii\redis\Connection',
                 'parameters' => 'tcp://redis:6379',
                 // ...
             ],
@@ -48,4 +48,4 @@ Yii::$app->cache->redis->hget('mykey', 'somefield');
 ...
 ```
 
-Veja [[yii\redis\predis\PredisConnection]] para a lista completa de métodos disponíveis.
+Veja [[yii\redis\Connection]] para a lista completa de métodos disponíveis.

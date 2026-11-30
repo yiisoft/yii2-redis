@@ -10,7 +10,7 @@ return [
     'components' => [
         // ...
         'redis' => [
-            'class' => 'yii\redis\predis\PredisConnection',
+            'class' => 'yii\redis\Connection',
             'parameters' => 'tcp://redis:6379',
             // ...
         ],
@@ -32,7 +32,7 @@ return [
         'session' => [
             'class' => 'yii\redis\Session',
             'redis' => [
-                'class' => 'yii\redis\predis\PredisConnection',
+                'class' => 'yii\redis\Connection',
                 'parameters' => 'tcp://redis:6379',
                 // ...
             ],
