@@ -5,6 +5,7 @@ Yii Framework 2 redis extension Change Log
 -----------------------
 
 - Bug #181: `ActiveQuery::orderBy()` returns rows on a read-only replica in the same order as `SORT`, including when `SORT_RO` is missing or denied (@s1lver)
+- Bug #XXX: Fix TypeError in Connection::executeCommand() retries when reconnecting fails (@rob006)
 
 
 2.1.3 November 20, 2026

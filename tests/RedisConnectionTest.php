@@ -201,6 +201,29 @@ class RedisConnectionTest extends TestCase
             ));
     }
 
+    public function testConnectionRetryWhenReconnectFails(): void
+    {
+        $databases = TestCase::getParam('databases');
+        $redis = $databases['redis'] ?? [];
+        $db = new ConnectionWithErrorEmulator($redis);
+        $db->retries = 2;
+
+        $this->assertTrue($db->ping());
+
+        // Emulate socket error on the next command, and a server that cannot be reached when reconnecting
+        $db->isTemporaryBroken = true;
+        $db->isServerDown = true;
+
+        try {
+            $db->ping();
+            $this->fail('SocketException was not thrown.');
+        } catch (SocketException $e) {
+            $this->assertStringContainsString('the connection is not open', $e->getMessage());
+        }
+
+        $this->assertFalse($db->getIsActive());
+    }
+
     /**
      * Retry connecting 2 times
      * @skip Flaky Test fixme
