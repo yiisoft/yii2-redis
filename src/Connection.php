@@ -706,6 +706,9 @@ class Connection extends Component implements ConnectionInterface
      */
     protected function sendRawCommand($command, $params)
     {
+        if ($this->socket === false) {
+            throw new SocketException("Failed to write to socket: the connection is not open.\nRedis command was: " . $command);
+        }
         $written = @fwrite($this->socket, $command);
         if ($written === false) {
             throw new SocketException("Failed to write to socket.\nRedis command was: " . $command);

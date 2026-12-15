@@ -469,12 +469,6 @@ parameters:
 			path: src/Connection.php
 
 		-
-			message: '#^Parameter \#1 \$fp of function fwrite expects resource, resource\|false given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Connection.php
-
-		-
 			message: '#^Parameter \#2 \$command of method yii\\redis\\Connection\:\:redirect\(\) expects string, string\|null given\.$#'
 			identifier: argument.type
 			count: 1
