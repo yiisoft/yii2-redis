@@ -5,6 +5,8 @@ Instalação
 
 A versão mínima do Redis necessária para todos os componentes funcionarem corretamente é 3.0
 
+PHP ≥ 8.3 · Yii `~2.0.56` · Predis `^3.8` · [Sentinel / Cluster / TLS](../guide/installation.md#configuration)
+
 ## Instalando através do composer
 
 A maneira recomendada para instalar esta extensão é através do [composer](https://getcomposer.org/download/).
@@ -18,7 +20,7 @@ php composer.phar require --prefer-dist yiisoft/yii2-redis
 Ou Adicione
 
 ```json
-"yiisoft/yii2-redis": "~2.0.0"
+"yiisoft/yii2-redis": "^3.0"
 ```
 
 na sessão de requirimentos do seu arquivo composer.json.

@@ -18,7 +18,7 @@ use yii\mutex\RetryAcquireTrait;
 /**
  * Redis Mutex implements a mutex component using [redis](https://redis.io/) as the storage medium.
  *
- * Redis Mutex requires redis version 2.6.12 or higher to work properly.
+ * Redis Mutex requires Redis 3.0 or later.
  *
  * It needs to be configured with a redis [[Connection]] that is also configured as an application component.
  * By default it will use the `redis` application component.

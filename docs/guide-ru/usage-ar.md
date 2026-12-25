@@ -14,9 +14,9 @@ class Customer extends \yii\redis\ActiveRecord
     /**
      * @return array the list of attributes for this record
      */
-    public function attributes()
+    public function attributes(): array
     {
-        return ['id', 'name', 'address', 'registration_date'];
+        return ['id', 'name', 'address', 'registration_date', 'status'];
     }
 
     /**
@@ -24,10 +24,10 @@ class Customer extends \yii\redis\ActiveRecord
      */
     public function getOrders()
     {
-        return $this->hasMany(Order::className(), ['customer_id' => 'id']);
+        return $this->hasMany(Order::class, ['customer_id' => 'id']);
     }
 
-    public static function find()
+    public static function find(): CustomerQuery
     {
         return new CustomerQuery(get_called_class());
     }
@@ -38,7 +38,7 @@ class CustomerQuery extends \yii\redis\ActiveQuery
     /**
      * Defines a scope that modifies the `$query` to return only active(status = 1) customers
      */
-    public function active()
+    public function active(): self
     {
         return $this->andWhere(['status' => 1]);
     }
@@ -59,7 +59,8 @@ class CustomerQuery extends \yii\redis\ActiveQuery
 
 ```php
 $customer = new Customer();
-$customer->attributes = ['name' => 'test'];
+$customer->name = 'test';
+$customer->status = 1;
 $customer->save();
 echo $customer->id; // id will automatically be incremented if not set explicitly
 

@@ -19,7 +19,7 @@ class Customer extends \yii\redis\ActiveRecord
      */
     public function attributes(): array
     {
-        return ['id', 'name', 'address', 'registration_date'];
+        return ['id', 'name', 'address', 'registration_date', 'status'];
     }
 
     /**
@@ -27,7 +27,7 @@ class Customer extends \yii\redis\ActiveRecord
      */
     public function getOrders()
     {
-        return $this->hasMany(Order::className(), ['customer_id' => 'id']);
+        return $this->hasMany(Order::class, ['customer_id' => 'id']);
     }
 
     public static function find(): CustomerQuery
@@ -41,7 +41,7 @@ class CustomerQuery extends \yii\redis\ActiveQuery
     /**
      * Defines a scope that modifies the `$query` to return only active(status = 1) customers
      */
-    public function active()
+    public function active(): self
     {
         return $this->andWhere(['status' => 1]);
     }
@@ -54,7 +54,9 @@ It supports the same interface and features except the following limitations:
 
 - ActiveRecord requires a single Redis primary, optionally discovered through Sentinel.
 
-- As redis does not support SQL the query API is limited to the following methods:
+- Predis executes Lua queries with `EVAL`. For an empty selection, `average()` returns `null`.
+  Lua returns non-empty averages as numeric strings to preserve fractional values.
+- Redis does not support SQL. Supported query modifiers include
   `where()`, `limit()`, `offset()`, `orderBy()` and `indexBy()`.
 - `via`-relations can not be defined via a table as there are not tables in redis. You can only define relations via other records.
 
@@ -64,7 +66,8 @@ Usage example:
 
 ```php
 $customer = new Customer();
-$customer->attributes = ['name' => 'test'];
+$customer->name = 'test';
+$customer->status = 1;
 $customer->save();
 echo $customer->id; // id will automatically be incremented if not set explicitly
 

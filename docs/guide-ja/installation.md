@@ -5,6 +5,8 @@
 
 全てのコンポーネントが正しく動作するためには、最低限、redis バージョン 3.0 が必要です。
 
+PHP ≥ 8.3 · Yii `~2.0.56` · Predis `^3.8` · [Sentinel / Cluster / TLS](../guide/installation.md#configuration)
+
 ## Composer パッケージを取得する
 
 このエクステンションをインストールするのに推奨される方法は [composer](https://getcomposer.org/download/) によるものです。
@@ -18,7 +20,7 @@ php composer.phar require --prefer-dist yiisoft/yii2-redis
 または、あなたの `composer.json` ファイルの `require` セクションに、
 
 ```
-"yiisoft/yii2-redis": "~2.0.0"
+"yiisoft/yii2-redis": "^3.0"
 ```
 
 を追加してください。

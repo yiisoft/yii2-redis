@@ -210,6 +210,20 @@ final class RedisCacheTest extends AbstractCacheTestCase
         self::assertSame(['first'], $cache->multiSet(['first' => 'a', 'second' => 'b'], 30));
     }
 
+    public function testSharedFlushRequiresAPrefix(): void
+    {
+        $redis = $this->getConnection();
+        $cache = new Cache(['redis' => $redis, 'shareDatabase' => true, 'keyPrefix' => '']);
+        self::assertTrue($redis->set('outside', 'keep'));
+        try {
+            $this->expectException(\yii\base\InvalidConfigException::class);
+            $cache->flush();
+        } finally {
+            self::assertSame('keep', $redis->get('outside'));
+            $redis->del('outside');
+        }
+    }
+
     public function testFlushWithSharedDatabase(): void
     {
         $instance = $this->getCacheInstance();

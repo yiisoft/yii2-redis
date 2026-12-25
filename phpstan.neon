@@ -1,6 +1,5 @@
 includes:
   - vendor/phpstan/phpstan-phpunit/extension.neon
-  - phpstan-baseline.neon
 parameters:
   phpVersion:
     min: 80300

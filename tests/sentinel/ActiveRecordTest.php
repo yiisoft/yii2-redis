@@ -201,6 +201,8 @@ final class ActiveRecordTest extends TestCase
         $this->assertEquals(3, Customer::find()->count());
         $this->assertEquals(6, Customer::find()->sum('id'));
         $this->assertEquals(2, Customer::find()->average('id'));
+        self::assertNull(Customer::find()->where(['status' => 999])->average('id'));
+        self::assertEqualsWithDelta(4 / 3, (float) Customer::find()->average('status'), 1e-12);
         $this->assertEquals(1, Customer::find()->min('id'));
         $this->assertEquals(3, Customer::find()->max('id'));
 

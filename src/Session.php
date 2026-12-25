@@ -17,7 +17,7 @@ use yii\di\Instance;
 /**
  * Redis Session implements a session component using [redis](https://redis.io/) as the storage medium.
  *
- * Redis Session requires redis version 2.6.12 or higher to work properly.
+ * Redis Session requires Redis 3.0 or later.
  *
  * It needs to be configured with a redis [[Connection]] that is also configured as an application component.
  * By default it will use the `redis` application component.
@@ -141,7 +141,7 @@ class Session extends \yii\web\Session
      * @return bool whether a session with the given ID exists in redis
      * @since 2.1.3
      */
-    public function sessionIdExists(string $id): bool
+    public function sessionIdExists($id): bool
     {
         return (bool) $this->getRedis()->exists($this->calculateKey($id));
     }

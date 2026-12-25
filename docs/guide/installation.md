@@ -3,8 +3,8 @@ Installation
 
 ## Requirements
 
-This extension requires PHP 8.3 or later and installs Predis through Composer.
-Redis version 3.0 or later is required. TLS connections also require the PHP OpenSSL extension.
+This extension requires PHP 8.3 or later and Redis 3.0 or later. Composer installs Yii ~2.0.56 and Predis ^3.8.
+TLS connections also require the PHP OpenSSL extension.
 
 ## Composer
 
@@ -23,6 +23,9 @@ Alternatively, you may directly add this package to the `require` section of you
 …and then run `php composer.phar update`.
 
 ## Configuration
+
+`parameters` accepts a URI, an array of node settings or endpoints, a Predis connection or parameters object,
+or a closure returning a Predis connection. Wrap invokable factories with `Closure::fromCallable()`.
 
 Define a [[yii\redis\Connection|Connection]] application component. It uses Predis for all connections.
 Configure the servers in `parameters` and the client in `options`.
@@ -172,10 +175,21 @@ Use `getClient()` to access the Predis client directly.
 
 ### Persistent TLS connections
 
-With `useSSL` enabled and `socketClientFlags` set to
-`STREAM_CLIENT_CONNECT | STREAM_CLIENT_PERSISTENT`, the native connection can reuse
-an encrypted socket across requests handled by the same PHP worker. Different
-SSL context options or port suffixes (such as `6379/sessions` and `6379/cache`)
-select separate sockets. TLS over Unix sockets always uses a fresh connection.
+Configure TLS and persistence on the Predis connection. The host must match the server certificate.
 
-If TLS negotiation fails, the connection closes the socket before sending any Redis commands.
+```php
+'redis' => [
+    'class' => yii\redis\Connection::class,
+    'parameters' => [
+        'scheme' => 'tls',
+        'host' => 'redis.example.com',
+        'port' => 6380,
+        'persistent' => true,
+        'ssl' => [
+            'cafile' => '/etc/ssl/redis-ca.pem',
+            'verify_peer' => true,
+            'verify_peer_name' => true,
+        ],
+    ],
+],
+```

@@ -47,7 +47,10 @@ As a last resort, the [[yii\redis\Cache::$shareDatabase]] can be set to `true` t
 
 With Redis Cluster, batch reads and writes run per key. A regular flush clears the cache database on every
 primary. A shared-database flush scans every primary and removes only keys in the cache namespace.
-The namespace includes the Predis key prefix when configured.
+The namespace includes the Predis key prefix when configured. If the combined prefix is empty,
+`flush()` throws `InvalidConfigException` in shared mode. Use a distinct cache prefix even if other
+components share a Predis prefix. Cluster keys such as `a{user}b` and `ab{user}` retain their
+original tag positions and occupy the same slot as separate entries.
 
 The cache provides all methods of the [[yii\caching\CacheInterface]]. If you want to access redis-specific methods that are _not_
 included in the interface, you can use them via [[yii\redis\Cache::$redis]], which is an instance of [[yii\redis\ConnectionInterface]]:

@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace yii\redis;
 
+use Closure;
 use Predis\Client;
 use Predis\Command\CommandInterface;
 use Predis\Command\FactoryInterface;
@@ -19,7 +20,9 @@ use Predis\Configuration\OptionsInterface;
 use Predis\Connection\Cluster\ClusterInterface;
 use Predis\Connection\Cluster\RedisCluster;
 use Predis\Connection\ConnectionException;
+use Predis\Connection\ConnectionInterface as PredisConnectionInterface;
 use Predis\Connection\NodeConnectionInterface;
+use Predis\Connection\ParametersInterface;
 use Predis\Connection\Resource\Exception\StreamInitException;
 use Predis\Response\ErrorInterface;
 use Predis\Response\ServerException;
@@ -100,9 +103,9 @@ class Connection extends Component implements ConnectionInterface
     }
 
     /**
-     * @var array<mixed>|string|object|null Connection parameters for one or more servers.
+     * @var array<mixed>|string|PredisConnectionInterface|ParametersInterface|Closure|null Connection parameters for one or more servers.
      */
-    public array|string|object|null $parameters = null;
+    public array|string|PredisConnectionInterface|ParametersInterface|Closure|null $parameters = null;
 
     /**
      * @var array<string, mixed>|OptionsInterface Options to configure some behaviours of the client.

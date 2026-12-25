@@ -61,6 +61,15 @@ final class RedisCacheTest extends TestCase
         self::assertStringEndsWith('{shared}', $this->cache->buildKey('first{shared}'));
     }
 
+    public function testHashTagPositionPreservesDistinctKeys(): void
+    {
+        $this->cache->serializer = false;
+        $values = ['a{user}b' => 'first', 'ab{user}' => 'second'];
+        self::assertSame([], $this->cache->multiSet($values));
+        self::assertSame(['first', 'second'], $this->redis->getClient()->mget(['cache:a{user}b', 'cache:ab{user}']));
+        self::assertSame($values, $this->cache->multiGet(array_keys($values)));
+    }
+
     public function testBatchReportsFailedKey(): void
     {
         $redis = $this->createMock(Connection::class);

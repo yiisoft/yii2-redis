@@ -5,6 +5,8 @@
 
 Для того, чтобы все компоненты работали должным образом, требуется хотя бы версия Redis 3.0.
 
+PHP ≥ 8.3 · Yii `~2.0.56` · Predis `^3.8` · [Sentinel / Cluster / TLS](../guide/installation.md#configuration)
+
 ## Getting Composer package
 
 Предпочтительным способом установки этого расширения является [composer](https://getcomposer.org/download/).
@@ -18,7 +20,7 @@ php composer.phar require --prefer-dist yiisoft/yii2-redis
 или добавьте
 
 ```json
-"yiisoft/yii2-redis": "~2.0.0"
+"yiisoft/yii2-redis": "^3.0"
 ```
 
 в секцию `require` вашего composer.json.

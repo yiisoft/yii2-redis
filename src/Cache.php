@@ -13,12 +13,13 @@ namespace yii\redis;
 use Predis\Connection\Cluster\PredisCluster;
 use Predis\Connection\Cluster\RedisCluster;
 use Predis\Connection\Replication\ReplicationInterface;
+use yii\base\InvalidConfigException;
 use yii\di\Instance;
 
 /**
  * Redis Cache implements a cache application component based on [redis](https://redis.io/) key-value store.
  *
- * Redis Cache requires redis version 2.6.12 or higher to work properly.
+ * Redis Cache requires Redis 3.0 or later.
  *
  * It needs to be configured with a redis [[Connection]]. By default it will use the `redis` application component.
  *
@@ -171,12 +172,9 @@ class Cache extends \yii\caching\Cache
 
     public function buildKey($key): string
     {
-        if (
-            is_string($key)
-            && $this->isCluster
-            && preg_match('/^(.*)({.+})(.*)$/', $key, $matches) === 1
-        ) {
-            return parent::buildKey($matches[1] . $matches[3]) . $matches[2];
+        // Preserve the entire key so Predis can interpret hash tags after prefixing.
+        if (is_string($key) && str_contains($key, '{') && $this->isCluster) {
+            return $this->keyPrefix . $key;
         }
 
         return parent::buildKey($key);
@@ -313,6 +311,10 @@ class Cache extends \yii\caching\Cache
     {
         if (!$this->shareDatabase) {
             return (bool) $redis->executeCommand('FLUSHDB');
+        }
+
+        if ($prefix === '') {
+            throw new InvalidConfigException('Shared Redis cache requires a non-empty key prefix.');
         }
 
         $pattern = addcslashes($prefix, '\\*?[]') . '*';

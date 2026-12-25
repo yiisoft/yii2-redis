@@ -85,7 +85,7 @@ class LuaScriptBuilder extends BaseObject
      */
     public function buildAverage(ActiveQuery $query, string $column): string
     {
-        return $this->build($query, "n=n+1 if v==nil then v=0 end v=v+redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ')', 'v/n');
+        return $this->build($query, "n=n+1 if v==nil then v=0 end v=v+redis.call('HGET',key .. ':a:' .. pk," . $this->quoteValue($column) . ')', 'n > 0 and tostring(v/n) or nil');
     }
 
     /**

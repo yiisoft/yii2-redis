@@ -258,7 +258,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * If this parameter is not given, the `db` application component will be used.
      * @return list<mixed> the first column of the query result. An empty array is returned if the query results in nothing.
      */
-    public function column(string $column, ConnectionInterface $db = null): array
+    public function column(string $column, ?ConnectionInterface $db = null): array
     {
         if ($this->emulateExecution) {
             return [];
@@ -274,7 +274,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * If this parameter is not given, the `db` application component will be used.
      * @return int|float|string the sum
      */
-    public function sum(string $column, ConnectionInterface $db = null): int|float|string
+    public function sum(string $column, ?ConnectionInterface $db = null): int|float|string
     {
         if ($this->emulateExecution) {
             return 0;
@@ -291,7 +291,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * If this parameter is not given, the `db` application component will be used.
      * @return int|float|string|null the average of the specified column values.
      */
-    public function average(string $column, ConnectionInterface $db = null): int|float|string|null
+    public function average(string $column, ?ConnectionInterface $db = null): int|float|string|null
     {
         if ($this->emulateExecution) {
             return 0;
@@ -307,7 +307,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * If this parameter is not given, the `db` application component will be used.
      * @return int|float|string|null the minimum of the specified column values.
      */
-    public function min(string $column, ConnectionInterface $db = null): int|float|string|null
+    public function min(string $column, ?ConnectionInterface $db = null): int|float|string|null
     {
         if ($this->emulateExecution) {
             return null;
@@ -323,7 +323,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * If this parameter is not given, the `db` application component will be used.
      * @return int|float|string|null the maximum of the specified column values.
      */
-    public function max(string $column, ConnectionInterface $db = null): int|float|string|null
+    public function max(string $column, ?ConnectionInterface $db = null): int|float|string|null
     {
         if ($this->emulateExecution) {
             return null;
@@ -340,7 +340,7 @@ class ActiveQuery extends Component implements ActiveQueryInterface
      * @return mixed the value of the specified attribute in the first record of the query result.
      * Null is returned if the query result is empty.
      */
-    public function scalar(string $attribute, ConnectionInterface $db = null): mixed
+    public function scalar(string $attribute, ?ConnectionInterface $db = null): mixed
     {
         if ($this->emulateExecution) {
             return null;

@@ -17,9 +17,9 @@ class Customer extends \yii\redis\ActiveRecord
     /**
      * @return array 此记录的属性列表
      */
-    public function attributes()
+    public function attributes(): array
     {
-        return ['id', 'name', 'address', 'registration_date'];
+        return ['id', 'name', 'address', 'registration_date', 'status'];
     }
 
     /**
@@ -27,10 +27,10 @@ class Customer extends \yii\redis\ActiveRecord
      */
     public function getOrders()
     {
-        return $this->hasMany(Order::className(), ['customer_id' => 'id']);
+        return $this->hasMany(Order::class, ['customer_id' => 'id']);
     }
 
-    public static function find()
+    public static function find(): CustomerQuery
     {
         return new CustomerQuery(get_called_class());
     }
@@ -41,7 +41,7 @@ class CustomerQuery extends \yii\redis\ActiveQuery
     /**
      * 定义一个修改 `$query` 的范围返回有效（status = 1）的客户。
      */
-    public function active()
+    public function active(): self
     {
         return $this->andWhere(['status' => 1]);
     }
@@ -63,7 +63,8 @@ redis 活动记录的一般用法和数据库活动记录非常相似，正如
 
 ```php
 $customer = new Customer();
-$customer->attributes = ['name' => 'test'];
+$customer->name = 'test';
+$customer->status = 1;
 $customer->save();
 echo $customer->id; // 如果没有明确设置 id 会自动递增
 
