@@ -151,12 +151,6 @@ parameters:
 			path: src/ActiveQuery.php
 
 		-
-			message: '#^Method yii\\redis\\ActiveQuery\:\:one\(\) should return array\|yii\\redis\\ActiveRecord\|null but returns array\|yii\\db\\ActiveRecord\.$#'
-			identifier: return.type
-			count: 1
-			path: src/ActiveQuery.php
-
-		-
 			message: '#^Method yii\\redis\\ActiveQuery\:\:scalar\(\) should return string but returns null\.$#'
 			identifier: return.type
 			count: 2
@@ -232,12 +226,6 @@ parameters:
 			message: '#^Parameter \#2 \$db \(yii\\redis\\Connection\) of method yii\\redis\\ActiveQuery\:\:count\(\) should be compatible with parameter \$db \(yii\\db\\Connection\|null\) of method yii\\db\\QueryInterface\:\:count\(\)$#'
 			identifier: method.childParameterType
 			count: 2
-			path: src/ActiveQuery.php
-
-		-
-			message: '#^Parameter \#2 \$models of method yii\\redis\\ActiveQuery\:\:findWith\(\) expects array\<yii\\db\\ActiveRecord\>, array\<int, array\|yii\\db\\ActiveRecord\> given\.$#'
-			identifier: argument.type
-			count: 1
 			path: src/ActiveQuery.php
 
 		-
@@ -475,19 +463,7 @@ parameters:
 			path: src/Connection.php
 
 		-
-			message: '#^Parameter \#2 \$errorInfo of class yii\\db\\Exception constructor expects array, string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Connection.php
-
-		-
 			message: '#^Parameter \#2 \$key of static method yii\\helpers\\BaseArrayHelper\:\:getValue\(\) expects array\|Closure\|string, 2 given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Connection.php
-
-		-
-			message: '#^Parameter \#3 \$code of class yii\\db\\Exception constructor expects string, int\|null given\.$#'
 			identifier: argument.type
 			count: 1
 			path: src/Connection.php
@@ -902,18 +878,6 @@ parameters:
 
 		-
 			message: '#^Parameter \#1 \$message of method yii\\db\\Exception\:\:__construct\(\) expects string, string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/SocketException.php
-
-		-
-			message: '#^Parameter \#2 \$errorInfo of method yii\\db\\Exception\:\:__construct\(\) expects array, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/SocketException.php
-
-		-
-			message: '#^Parameter \#3 \$code of method yii\\db\\Exception\:\:__construct\(\) expects string, Exception\|null given\.$#'
 			identifier: argument.type
 			count: 1
 			path: src/SocketException.php

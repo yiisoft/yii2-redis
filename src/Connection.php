@@ -112,6 +112,8 @@ class Connection extends Component implements ConnectionInterface
      * > Warning: `STREAM_CLIENT_PERSISTENT` will make PHP reuse connections to the same server. If you are using multiple
      * > connection objects to refer to different redis [[$database|databases]] on the same [[port]], redis commands may
      * > get executed on the wrong database. `STREAM_CLIENT_PERSISTENT` is only safe to use if you use only one database.
+     * > Persistent TLS connections use separate sockets for different SSL context options.
+     * > TLS over Unix sockets always opens a fresh connection.
      * >
      * > You may still use persistent connections in this case when disambiguating ports as described
      * > in [a comment on the PHP manual](https://www.php.net/manual/en/function.stream-socket-client.php#105393)
@@ -362,7 +364,6 @@ class Connection extends Component implements ConnectionInterface
      */
     private $_pool = [];
 
-
     /**
      * Closes the connection when this component is being serialized.
      * @return array
@@ -419,24 +420,48 @@ class Connection extends Component implements ConnectionInterface
 
         $connection = $this->connectionString . ', database=' . $this->database;
         \Yii::debug('Opening redis DB connection: ' . $connection, __METHOD__);
+        $address = $this->connectionString;
+        $flags = $this->socketClientFlags;
+        if (($flags & STREAM_CLIENT_PERSISTENT) !== 0) {
+            if ($this->useSSL && strpos($address, 'unix://') === 0) {
+                // A Unix socket path cannot carry a persistent connection suffix.
+                $flags &= ~STREAM_CLIENT_PERSISTENT;
+            } elseif ($this->useSSL || preg_match('~^(?:ssl|tls(?:v1\.[0-3])?)://~i', $address)) {
+                // PHP keys persistent streams by address, ignoring the context and any suffix when dialing.
+                $options = $this->contextOptions['ssl'] ?? [];
+                ksort($options);
+                $address .= '/yii-redis-tls-' . hash('sha256', serialize($options));
+            }
+        }
+
         $socket = @stream_socket_client(
-            $this->connectionString,
+            $address,
             $errorNumber,
             $errorDescription,
             $this->connectionTimeout ?: ini_get('default_socket_timeout'),
-            $this->socketClientFlags,
+            $flags,
             stream_context_create($this->contextOptions)
         );
 
         if ($socket) {
-            $this->_pool[ $this->connectionString ] = $socket;
-
             if ($this->dataTimeout !== null) {
                 stream_set_timeout($socket, $timeout = (int) $this->dataTimeout, (int) (($this->dataTimeout - $timeout) * 1000000));
             }
-            if ($this->useSSL) {
-                stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+            if ($this->useSSL && !isset(stream_get_meta_data($socket)['crypto'])) {
+                $encrypted = false;
+                try {
+                    $encrypted = stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+                    if ($encrypted !== true) {
+                        throw new Exception('Failed to enable TLS on the Redis connection.');
+                    }
+                } finally {
+                    if ($encrypted !== true) {
+                        fclose($socket);
+                    }
+                }
             }
+
+            $this->_pool[ $this->connectionString ] = $socket;
             if ($this->password !== null) {
                 $this->executeCommand('AUTH', array_filter([$this->username, $this->password]));
             }
@@ -447,7 +472,7 @@ class Connection extends Component implements ConnectionInterface
         } else {
             \Yii::error("Failed to open redis DB connection ($connection): $errorNumber - $errorDescription", __CLASS__);
             $message = YII_DEBUG ? "Failed to open redis DB connection ($connection): $errorNumber - $errorDescription" : 'Failed to open DB connection.';
-            throw new Exception($message, $errorDescription, $errorNumber);
+            throw new Exception($message, [null, $errorNumber, $errorDescription], $errorNumber ?? 0);
         }
     }
 
