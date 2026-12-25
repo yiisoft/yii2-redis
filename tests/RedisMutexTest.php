@@ -6,24 +6,29 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Yii;
 use yii\redis\Connection;
 use yii\redis\Mutex;
 
 /**
  * Class for testing redis mutex
- * @group redis
- * @group mutex
  */
-class RedisMutexTest extends TestCase
+#[Group('redis')]
+#[Group('mutex')]
+final class RedisMutexTest extends TestCase
 {
-    protected static $mutexName = 'testmutex';
+    protected static string $mutexName = 'testmutex';
 
-    protected static $mutexPrefix = 'prefix';
+    protected static string $mutexPrefix = 'prefix';
 
-    private static $_keys = [];
+    /** @var array<string, string> */
+    private static array $_keys = [];
 
     public function testAcquireAndRelease(): void
     {
@@ -42,13 +47,19 @@ class RedisMutexTest extends TestCase
         $this->assertMutexKeyNotInRedis();
     }
 
+    public function testDefaultKeyPrefixIsDerivedFromApplicationId(): void
+    {
+        $mutex = new Mutex();
+        self::assertSame(substr(md5(Yii::$app->id), 0, 5), $mutex->keyPrefix);
+    }
+
     public function testExpiration(): void
     {
         $mutex = $this->createMutex();
 
         $this->assertTrue($mutex->acquire(static::$mutexName));
         $this->assertMutexKeyInRedis();
-        $this->assertLessThanOrEqual(1500, $mutex->redis->executeCommand('PTTL', [$this->getKey(static::$mutexName)]));
+        $this->assertLessThanOrEqual(1500, $mutex->getRedis()->executeCommand('PTTL', [$this->getKey(static::$mutexName)]));
 
         sleep(2);
 
@@ -57,7 +68,8 @@ class RedisMutexTest extends TestCase
         $this->assertMutexKeyNotInRedis();
     }
 
-    public function acquireTimeoutProvider(): array
+    /** @return array<string, array{int, bool, bool}> */
+    public static function acquireTimeoutProvider(): array
     {
         return [
             'no timeout (lock is held)' => [0, false, false],
@@ -70,9 +82,9 @@ class RedisMutexTest extends TestCase
     /**
      * @covers \yii\redis\Mutex::acquireLock
      * @covers \yii\redis\Mutex::releaseLock
-     * @dataProvider acquireTimeoutProvider
      */
-    public function testConcurentMutexAcquireAndRelease($timeout, $canAcquireAfterTimeout, $lockIsReleased): void
+    #[DataProvider('acquireTimeoutProvider')]
+    public function testConcurentMutexAcquireAndRelease(int $timeout, bool $canAcquireAfterTimeout, bool $lockIsReleased): void
     {
         $mutexOne = $this->createMutex();
         $mutexTwo = $this->createMutex();
@@ -110,8 +122,6 @@ class RedisMutexTest extends TestCase
         $params = isset($databases['redis']) ? $databases['redis'] : null;
         if ($params === null) {
             $this->markTestSkipped('No redis server connection configured.');
-
-            return;
         }
 
         $connection = new Connection($params);
@@ -122,7 +132,7 @@ class RedisMutexTest extends TestCase
      * @return Mutex
      * @throws \yii\base\InvalidConfigException
      */
-    protected function createMutex()
+    protected function createMutex(): Mutex
     {
         return Yii::createObject([
             'class' => Mutex::class,
@@ -131,16 +141,12 @@ class RedisMutexTest extends TestCase
         ]);
     }
 
-    protected function getKey($name)
+    protected function getKey(string $name): string
     {
         if (!isset(self::$_keys[$name])) {
             $mutex = $this->createMutex();
 
             $method = new \ReflectionMethod($mutex, 'calculateKey');
-
-            if (\PHP_VERSION_ID < 80100) {
-                $method->setAccessible(true);
-            }
 
             self::$_keys[$name] = $method->invoke($mutex, $name);
         }

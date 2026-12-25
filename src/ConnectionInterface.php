@@ -237,5 +237,5 @@ interface ConnectionInterface
      * @param array<mixed> $params
      * @return mixed
      */
-    public function executeCommand(string $name, array $params = []);
+    public function executeCommand(string $name, array $params = []): mixed;
 }

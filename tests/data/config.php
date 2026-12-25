@@ -15,10 +15,7 @@
 $config = [
     'databases' => [
         'redis' => [
-            'hostname' => 'redis',
-            'port' => 6379,
-            'database' => 0,
-            'password' => null,
+            'parameters' => ['host' => 'redis', 'port' => 6379, 'database' => 0],
         ],
     ],
 ];

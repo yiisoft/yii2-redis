@@ -6,6 +6,8 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis\data\ar;
 
 use yiiunit\extensions\redis\ActiveRecordTest;
@@ -13,11 +15,11 @@ use yiiunit\extensions\redis\ActiveRecordTest;
 /**
  * Customer
  *
- * @property int $id
- * @property string $name
+ * @property int|string|null $id
+ * @property string|null $name
  * @property string $email
  * @property string $address
- * @property int $status
+ * @property int|string|bool $status
  *
  * @method CustomerQuery findBySql($sql, $params = []) static
  *
@@ -33,12 +35,12 @@ class Customer extends ActiveRecord
     public const STATUS_ACTIVE = 1;
     public const STATUS_INACTIVE = 2;
 
-    public $status2;
+    public mixed $status2 = null;
 
     /**
      * @inheritdoc
      */
-    public function attributes()
+    public function attributes(): array
     {
         return ['id', 'email', 'name', 'address', 'status', 'profile_id'];
     }
@@ -78,7 +80,7 @@ class Customer extends ActiveRecord
     }
 
     /**
-     * @return \yii\db\ActiveQuery|\yii\db\ActiveQueryInterface
+     * @return \yii\redis\ActiveQuery
      */
     public function getOrdersWithItems()
     {
@@ -94,9 +96,10 @@ class Customer extends ActiveRecord
     }
 
     /**
-     * @inheritdoc
+     * @param bool $insert
+     * @param array<string, mixed> $changedAttributes
      */
-    public function afterSave($insert, $changedAttributes)
+    public function afterSave($insert, $changedAttributes): void
     {
         ActiveRecordTest::$afterSaveInsert = $insert;
         ActiveRecordTest::$afterSaveNewRecord = $this->isNewRecord;
@@ -107,7 +110,7 @@ class Customer extends ActiveRecord
      * @inheritdoc
      * @return CustomerQuery
      */
-    public static function find()
+    public static function find(): CustomerQuery
     {
         return new CustomerQuery(get_called_class());
     }

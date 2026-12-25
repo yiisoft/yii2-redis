@@ -12,6 +12,31 @@ if you want to upgrade from version A to version C and there is
 version B between A and C, you need to follow the instructions
 for both A and B.
 
+Upgrade to 3.0.0
+----------------
+
+### Connection
+
+* **Predis users:** replace `yii\redis\Predis\PredisConnection` with `yii\redis\Connection`.
+  Keep `parameters` and `options`.
+* **Native client users:** keep `yii\redis\Connection` and move server settings into `parameters`.
+  Rename `hostname` to `host`, `connectionTimeout` to `timeout` and `dataTimeout` to `read_write_timeout`.
+  Migrate [TLS, Unix sockets and retries](docs/guide/installation.md#configuration) to Predis settings.
+
+### Cache
+
+* Remove `enableReplicas`, `replicas` and `forceClusterMode`. Configure [replication](docs/guide/installation.md#redis-replication)
+  or [Cluster](docs/guide/installation.md#redis-cluster) on the connection.
+* If `shareDatabase` is enabled, set a unique, non-empty `keyPrefix`.
+
+### Application code
+
+* Match overridden method signatures and property types to their parent classes, including
+  `attributes(): array` and `find(): ActiveQuery` in ActiveRecord models.
+* Replace `connectionString` and `driverName` lookups with `getClient()->getConnection()`.
+  Call custom commands via `executeCommand()` instead of adding them to `redisCommands`.
+* Update strict comparisons for integer replies and read `HGETALL` results as field-to-value maps.
+
 Upgrade from 2.1.0
 ------------------
 * Retry handling in `PredisConnection` now relies on `predis` built-in retry policies. The

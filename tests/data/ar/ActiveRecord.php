@@ -6,7 +6,12 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis\data\ar;
+
+use yii\redis\ActiveQuery;
+use yii\redis\ConnectionInterface;
 
 /**
  * ActiveRecord is ...
@@ -16,16 +21,37 @@ namespace yiiunit\extensions\redis\data\ar;
  */
 class ActiveRecord extends \yii\redis\ActiveRecord
 {
-    /**
-     * @return \yii\redis\Connection
-     */
-    public static $db;
+    public static ConnectionInterface $db;
 
     /**
-     * @return \yii\redis\Connection
+     * @return ConnectionInterface
      */
-    public static function getDb()
+    public static function getDb(): ConnectionInterface
     {
         return self::$db;
+    }
+
+    /**
+     * @param class-string $class
+     * @param array<string, string> $link
+     */
+    public function hasOne($class, $link): ActiveQuery
+    {
+        $query = parent::hasOne($class, $link);
+        \PHPUnit\Framework\Assert::assertInstanceOf(ActiveQuery::class, $query);
+
+        return $query;
+    }
+
+    /**
+     * @param class-string $class
+     * @param array<string, string> $link
+     */
+    public function hasMany($class, $link): ActiveQuery
+    {
+        $query = parent::hasMany($class, $link);
+        \PHPUnit\Framework\Assert::assertInstanceOf(ActiveQuery::class, $query);
+
+        return $query;
     }
 }

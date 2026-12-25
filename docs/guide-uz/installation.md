@@ -3,7 +3,9 @@ O'rnatish
 
 ## Talablar
 
-Barcha komponentlar to'g'ri ishlashi uchun kamida [Redis](https://redis.io/) 2.6.12 versiyasi talab qilinadi.
+Barcha komponentlar to'g'ri ishlashi uchun kamida [Redis](https://redis.io/) 3.0 versiyasi talab qilinadi.
+
+PHP ≥ 8.3 · Yii `~2.0.56` · Predis `^3.8` · [Sentinel / Cluster / TLS](../guide/installation.md#configuration)
 
 ## Composer orqali o'rnatish
 
@@ -18,7 +20,7 @@ php composer.phar require --prefer-dist yiisoft/yii2-redis
 yoki `composer.json` fayliga `require` bo'limiga quyidagilarni qo'shish orqali
 
 ```json
-"yiisoft/yii2-redis": "~2.0.0"
+"yiisoft/yii2-redis": "^3.0"
 ```
 
 o'rnatish mumkin.
@@ -33,9 +35,11 @@ return [
     'components' => [
         'redis' => [
             'class' => 'yii\redis\Connection',
-            'hostname' => 'localhost',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => [
+                'host' => 'localhost',
+                'port' => 6379,
+                'database' => 0,
+            ],
         ],
     ]
 ];

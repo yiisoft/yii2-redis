@@ -6,17 +6,21 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis;
 
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\Depends;
 use yii\redis\Session;
 use yiiunit\extensions\redis\data\session\DelegatingSessionHandler;
 
 /**
  * Class for testing redis session backend
- * @group redis
- * @group session
  */
-class RedisSessionTest extends TestCase
+#[Group('redis')]
+#[Group('session')]
+final class RedisSessionTest extends TestCase
 {
     public function testReadWrite(): void
     {
@@ -60,9 +64,9 @@ class RedisSessionTest extends TestCase
     }
 
     /**
-     * @depends testReadWrite
      * @runInSeparateProcess
      */
+    #[Depends('testReadWrite')]
     public function testStrictMode(): void
     {
         //non-strict-mode test

@@ -3,7 +3,9 @@
 
 ## 必要条件
 
-全てのコンポーネントが正しく動作するためには、最低限、redis バージョン 2.6.12 が必要です。
+全てのコンポーネントが正しく動作するためには、最低限、redis バージョン 3.0 が必要です。
+
+PHP ≥ 8.3 · Yii `~2.0.56` · Predis `^3.8` · [Sentinel / Cluster / TLS](../guide/installation.md#configuration)
 
 ## Composer パッケージを取得する
 
@@ -18,7 +20,7 @@ php composer.phar require --prefer-dist yiisoft/yii2-redis
 または、あなたの `composer.json` ファイルの `require` セクションに、
 
 ```
-"yiisoft/yii2-redis": "~2.0.0"
+"yiisoft/yii2-redis": "^3.0"
 ```
 
 を追加してください。
@@ -33,9 +35,11 @@ return [
     'components' => [
         'redis' => [
             'class' => 'yii\redis\Connection',
-            'hostname' => 'localhost',
-            'port' => 6379,
-            'database' => 0,
+            'parameters' => [
+                'host' => 'localhost',
+                'port' => 6379,
+                'database' => 0,
+            ],
         ],
     ]
 ];

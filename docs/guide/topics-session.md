@@ -5,9 +5,11 @@ To use redis for your application’s session storage, you must configure the `s
 
 ```php
 return [
-    // ...
     'components' => [
-        // ...base `redis` component definition...
+        'redis' => [
+            'class' => yii\redis\Connection::class,
+            'parameters' => 'tcp://localhost:6379',
+        ],
         'session' => [
             'class' => yii\redis\Session::class,
         ],
@@ -17,7 +19,7 @@ return [
 
 By default, `yii\redis\Session` uses the globally-configured `redis` connection component.
 
-If you plan on using redis for more than one component, configure your connection directly on the `session` component:
+To give session storage a dedicated connection, configure it directly on the `session` component.
 
 ```php
 return [
@@ -28,9 +30,11 @@ return [
             'class' => yii\redis\Session::class,
             'redis' => [
                 'class' => yii\redis\Connection::class,
-                'hostname' => 'localhost',
-                'port' => 6379,
-                'database' => 2,
+                'parameters' => [
+                    'host' => 'localhost',
+                    'port' => 6379,
+                    'database' => 2,
+                ],
             ],
         ],
     ]

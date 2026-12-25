@@ -6,17 +6,19 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis\data\ar;
 
 /**
  * Order
  *
- * @property int $id
- * @property int $customer_id
+ * @property int|string|null $id
+ * @property int|string|null $customer_id
  * @property int $created_at
- * @property string $total
+ * @property int|float|string $total
  *
- * @property-read Customer $customer
+ * @property-read Customer|null $customer
  * @property-read Item[] $itemsIndexed
  * @property-read OrderItem[] $orderItems
  * @property-read Item[] $items
@@ -35,7 +37,7 @@ class Order extends ActiveRecord
     /**
      * @inheritdoc
      */
-    public function attributes()
+    public function attributes(): array
     {
         return ['id', 'customer_id', 'created_at', 'total'];
     }
@@ -67,7 +69,7 @@ class Order extends ActiveRecord
             });
     }
 
-    public function getExpensiveItemsUsingViaWithCallable()
+    public function getExpensiveItemsUsingViaWithCallable(): \yii\redis\ActiveQuery
     {
         return $this->hasMany(Item::class, ['id' => 'item_id'])
             ->via('orderItems', function (\yii\redis\ActiveQuery $q) {
@@ -75,7 +77,7 @@ class Order extends ActiveRecord
             });
     }
 
-    public function getCheapItemsUsingViaWithCallable()
+    public function getCheapItemsUsingViaWithCallable(): \yii\redis\ActiveQuery
     {
         return $this->hasMany(Item::class, ['id' => 'item_id'])
             ->via('orderItems', function (\yii\redis\ActiveQuery $q) {

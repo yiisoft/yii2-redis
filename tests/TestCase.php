@@ -6,6 +6,8 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis;
 
 use yii\di\Container;
@@ -18,7 +20,8 @@ use yii\redis\Connection;
  */
 abstract class TestCase extends \PHPUnit\Framework\TestCase
 {
-    public static $params;
+    /** @var array<string, mixed>|null */
+    public static ?array $params = null;
 
     /**
      * Returns a test configuration param from /data/config.php
@@ -48,7 +51,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     /**
      * Populates Yii::$app with a new application
      * The application will be destroyed on tearDown() automatically.
-     * @param array $config The application configuration, if needed
+     * @param array<string, mixed> $config The application configuration, if needed
      * @param string $appClass name of the application class to create
      */
     protected function mockApplication(array $config = [], $appClass = '\yii\console\Application'): void
@@ -63,10 +66,10 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     /**
      * Mocks web application
      *
-     * @param array $config
+     * @param array<string, mixed> $config
      * @param string $appClass
      */
-    protected function mockWebApplication(array $config = [], $appClass = '\yii\web\Application')
+    protected function mockWebApplication(array $config = [], $appClass = '\yii\web\Application'): void
     {
         new $appClass(ArrayHelper::merge([
             'id' => 'testapp',
@@ -87,7 +90,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
      */
     protected function destroyApplication(): void
     {
-        Yii::$app = null;
+        \yii\BaseYii::$app = null;
         Yii::$container = new Container();
     }
 
@@ -106,7 +109,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
      * @param bool $reset whether to clean up the test database
      * @return Connection
      */
-    public function getConnection($reset = true)
+    public function getConnection(bool $reset = true): Connection
     {
         $databases = self::getParam('databases');
         $params = isset($databases['redis']) ? $databases['redis'] : [];
@@ -119,30 +122,9 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         return $db;
     }
 
-    /**
-     * Invokes a inaccessible method.
-     * @param $object
-     * @param $method
-     * @param array $args
-     * @param bool $revoke whether to make method inaccessible after execution
-     * @return mixed
-     */
-    protected function invokeMethod($object, $method, $args = [], $revoke = true)
+    /** @param list<mixed> $args */
+    protected function invokeMethod(object $object, string $method, array $args = []): mixed
     {
-        $reflection = new \ReflectionObject($object);
-
-        $method = $reflection->getMethod($method);
-
-        if (\PHP_VERSION_ID < 80100) {
-            $method->setAccessible(true);
-        }
-
-        $result = $method->invokeArgs($object, $args);
-
-        if ($revoke && \PHP_VERSION_ID < 80100) {
-            $method->setAccessible(false);
-        }
-
-        return $result;
+        return (new \ReflectionMethod($object, $method))->invokeArgs($object, $args);
     }
 }

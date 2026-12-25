@@ -7,7 +7,7 @@ Iniciando
 ---------------
 
 * [Instalação](installation.md)
-* [Suporte predis](predis.md)
+* [Configuração da conexão](predis.md)
 
 Uso
 ----- 

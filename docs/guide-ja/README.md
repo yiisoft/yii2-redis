@@ -9,7 +9,7 @@ Yii 2 Redis キャッシュ、セッションおよびアクティブレコー�
 --------
 
 * [インストール](installation.md)
-* [Predisサポート](predis.md)
+* [接続設定](predis.md)
 
 使用方法
 --------

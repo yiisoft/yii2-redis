@@ -1,7 +1,24 @@
 Yii Framework 2 redis extension Change Log
 ==========================================
 
+3.0.0 under development
+-----------------------
+
+- Chg #318: Use `predis/predis` for all Redis connections (@s1lver)
+- Chg #318: Raise the minimum PHP version to 8.3 (@s1lver)
+- Chg #318: Bump version `predis/predis` to `3.8` (@s1lver)
+- Chg #318: Replace deprecated `yii\base\InvalidParamException` with `yii\base\InvalidArgumentException` (@s1lver)
+
+
 2.2.0 under development
+-----------------------
+
+- Bug #181: `ActiveQuery::orderBy()` returns rows on a read-only replica in the same order as `SORT`, including when `SORT_RO` is missing or denied (@s1lver)
+- Bug #267: A persistent `Connection` with `useSSL` reuses the socket without enabling TLS a second time (@s1lver)
+- Bug #319: Fix TypeError in Connection::executeCommand() retries when reconnecting fails (@rob006)
+
+
+2.1.4 under development
 -----------------------
 
 - Bug #181: `ActiveQuery::orderBy()` returns rows on a read-only replica in the same order as `SORT`, including when `SORT_RO` is missing or denied (@s1lver)

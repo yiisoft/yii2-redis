@@ -6,6 +6,8 @@
  * @license https://www.yiiframework.com/license/
  */
 
+declare(strict_types=1);
+
 namespace yiiunit\extensions\redis\data\ar;
 
 /**
@@ -21,7 +23,7 @@ class OrderItemWithNullFK extends ActiveRecord
     /**
      * @inheritdoc
      */
-    public static function primaryKey()
+    public static function primaryKey(): array
     {
         return ['order_id', 'item_id'];
     }
@@ -29,7 +31,7 @@ class OrderItemWithNullFK extends ActiveRecord
     /**
      * @inheritdoc
      */
-    public function attributes()
+    public function attributes(): array
     {
         return ['order_id', 'item_id', 'quantity', 'subtotal'];
     }

@@ -28,9 +28,11 @@ return [
             'class' => yii\redis\Mutex::class,
             'redis' => [
                 'class' => yii\redis\Connection::class,
-                'hostname' => 'localhost',
-                'port' => 6379,
-                'database' => 1,
+                'parameters' => [
+                    'host' => 'localhost',
+                    'port' => 6379,
+                    'database' => 1,
+                ],
             ],
         ],
     ]

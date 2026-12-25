@@ -27,9 +27,11 @@ return [
         'session' => [
             'class' => 'yii\redis\Session',
             'redis' => [
-                'hostname' => 'localhost',
-                'port' => 6379,
-                'database' => 0,
+                'parameters' => [
+                    'host' => 'localhost',
+                    'port' => 6379,
+                    'database' => 0,
+                ],
             ],
         ],
     ]
