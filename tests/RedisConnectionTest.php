@@ -52,6 +52,30 @@ class RedisConnectionTest extends TestCase
         $db->close();
     }
 
+    public function testSocketExceptionPreservesCodeAndPreviousException(): void
+    {
+        $previous = new \Exception('Connection lost');
+        $exception = new SocketException('Read failed', 42, $previous);
+
+        $this->assertSame(42, $exception->getCode());
+        $this->assertSame($previous, $exception->getPrevious());
+        $this->assertSame([], $exception->errorInfo);
+    }
+
+    public function testConnectionFailureIncludesSocketErrorInfo(): void
+    {
+        $connection = new Connection(['unixSocket' => __DIR__ . '/missing-redis.sock']);
+        try {
+            $connection->open();
+            $this->fail('Opening a missing Unix socket should fail.');
+        } catch (\yii\db\Exception $e) {
+            $this->assertIsArray($e->errorInfo);
+            $this->assertArrayHasKey(1, $e->errorInfo);
+            $this->assertSame($e->getCode(), $e->errorInfo[1]);
+            $this->assertNotEmpty($e->errorInfo[2]);
+        }
+    }
+
     /**
      * tests whether close cleans up correctly so that a new connect works
      */
@@ -501,7 +525,7 @@ class RedisConnectionTest extends TestCase
         });
     }
 
-    public function testReconnectedPersistentSslSocketIsReusedOnTheNextOpen(): void
+    public function testPersistentSslSocketsAreReusedIndependently(): void
     {
         $this->withTlsServer(function (string $host, int $port): void {
             $sockets = [];
@@ -510,25 +534,37 @@ class RedisConnectionTest extends TestCase
                 $strictOptions = $this->tlsClientOptions();
                 $strictOptions['capture_peer_cert'] = true;
 
-                $loose = $this->createPersistentSslConnection($host, $port, $looseOptions, 'tls');
+                $loose = $this->createPersistentSslConnection($host, "$port/sessions", $looseOptions, 'tls');
                 $loose->open();
                 $looseSocket = $loose->getSocket();
                 $this->assertNotFalse($looseSocket);
                 $sockets[] = $looseSocket;
 
-                $strict = $this->createPersistentSslConnection($host, $port, $strictOptions, 'tls');
+                $strict = $this->createPersistentSslConnection($host, "$port/sessions", $strictOptions, 'tls');
                 $strict->open();
                 $strictSocket = $strict->getSocket();
                 $this->assertNotFalse($strictSocket);
                 $sockets[] = $strictSocket;
                 $this->assertNotSame($looseSocket, $strictSocket);
 
-                $again = $this->createPersistentSslConnection($host, $port, $strictOptions, 'tls');
+                $again = $this->createPersistentSslConnection($host, "$port/sessions", array_reverse($strictOptions, true), 'tls');
                 $again->open();
                 $againSocket = $again->getSocket();
                 $this->assertNotFalse($againSocket);
                 $sockets[] = $againSocket;
                 $this->assertSame($strictSocket, $againSocket);
+                $this->assertArrayHasKey('crypto', stream_get_meta_data($looseSocket));
+
+                $original = $this->createPersistentSslConnection($host, "$port/sessions", $looseOptions, 'tls');
+                $original->open();
+                $this->assertSame($looseSocket, $original->getSocket());
+
+                $other = $this->createPersistentSslConnection($host, "$port/cache", $looseOptions, 'tls');
+                $other->open();
+                $otherSocket = $other->getSocket();
+                $this->assertNotFalse($otherSocket);
+                $sockets[] = $otherSocket;
+                $this->assertNotSame($looseSocket, $otherSocket);
             } finally {
                 $this->closeSockets($sockets);
             }
@@ -559,16 +595,16 @@ class RedisConnectionTest extends TestCase
                 });
                 try {
                     $strict->open();
+                    $this->fail('TLS verification should fail for a self-signed certificate.');
+                } catch (\yii\db\Exception $e) {
+                    $this->assertSame('Failed to enable TLS on the Redis connection.', $e->getMessage());
                 } finally {
                     restore_error_handler();
                 }
                 $this->assertNotNull($warning);
                 $this->assertStringContainsString('SSL', $warning);
-                $strictSocket = $strict->getSocket();
-                if (is_resource($strictSocket)) {
-                    $sockets[] = $strictSocket;
-                }
-                $this->assertNotSame($looseSocket, $strictSocket);
+                $this->assertFalse($strict->getIsActive());
+                $this->assertArrayHasKey('crypto', stream_get_meta_data($looseSocket));
             } finally {
                 $this->closeSockets($sockets);
             }
@@ -609,9 +645,10 @@ class RedisConnectionTest extends TestCase
     }
 
     /**
+     * @param int|string $port
      * @param array<string, mixed>|null $sslOptions
      */
-    private function createPersistentSslConnection(string $host, int $port, ?array $sslOptions = null, string $scheme = 'tcp'): Connection
+    private function createPersistentSslConnection(string $host, $port, ?array $sslOptions = null, string $scheme = 'tcp'): Connection
     {
         if ($sslOptions === null) {
             $sslOptions = [
@@ -640,9 +677,9 @@ class RedisConnectionTest extends TestCase
      */
     private function withTlsServer(callable $callback): void
     {
-        $contexts = new \ReflectionProperty(Connection::class, 'persistentSslContexts');
-        $contexts->setAccessible(true);
-        $contexts->setValue(null, []);
+        if (!function_exists('pcntl_fork')) {
+            $this->markTestSkipped('The TLS server fixture requires pcntl.');
+        }
 
         $directory = sys_get_temp_dir() . '/yii2-redis-ssl-' . bin2hex(random_bytes(4));
         mkdir($directory);
@@ -719,6 +756,8 @@ class RedisConnectionTest extends TestCase
         });
         stream_set_blocking($server, false);
         file_put_contents($portFile, stream_socket_get_name($server, false));
+        // Keep earlier clients connected while accepting sockets with other TLS options.
+        $clients = [];
         $deadline = microtime(true) + 8;
         while (!is_file($portFile . '.done') && microtime(true) < $deadline) {
             $read = [$server];
@@ -737,7 +776,11 @@ class RedisConnectionTest extends TestCase
             stream_set_blocking($client, true);
             // The constant's integer value differs between PHP versions, so PHPStan sees a plain int.
             /** @phpstan-ignore argument.type */
-            @stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLSv1_2_SERVER);
+            if (@stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLSv1_2_SERVER) === true) {
+                $clients[] = $client;
+            } else {
+                fclose($client);
+            }
         }
         exit(0);
     }
